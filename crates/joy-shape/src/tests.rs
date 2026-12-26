@@ -1,0 +1,278 @@
+//! Whole-engine tests: the golden samples, problems an agent can act on,
+//! files, and the saved-shape store.
+
+use super::*;
+
+fn sample(name: &str) -> &'static str {
+    match name {
+        "flange" => include_str!("../samples/flange.joyshape"),
+        "shelf" => include_str!("../samples/shelf.joyshape"),
+        "sign" => include_str!("../samples/sign.joyshape"),
+        "bolt" => include_str!("../samples/bolt.joyshape"),
+        "lamp" => include_str!("../samples/lamp.joyshape"),
+        "screw" => include_str!("../samples/screw.joyshape"),
+        "mug" => include_str!("../samples/mug.joyshape"),
+        "vase" => include_str!("../samples/vase.joyshape"),
+        "nameplate" => include_str!("../samples/nameplate.joyshape"),
+        _ => unreachable!(),
+    }
+}
+
+fn made(name: &str) -> Model {
+    let m = make(sample(name), true).unwrap_or_else(|p| panic!("{name}: {}", p.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n")));
+    // With JOY_SHAPE_OUT set, write each sample's files there to look at.
+    if let Ok(dir) = std::env::var("JOY_SHAPE_OUT") {
+        let dir = std::path::Path::new(&dir);
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join(format!("{name}.glb")), export::glb(&m, &[])).unwrap();
+        std::fs::write(dir.join(format!("{name}.stl")), export::stl(&m, &[])).unwrap();
+        std::fs::write(dir.join(format!("{name}.png")), preview::png(&m, 512, None)).unwrap();
+        std::fs::write(dir.join(format!("{name}.json")), serde_json::to_vec_pretty(&m.report()).unwrap()).unwrap();
+    }
+    m
+}
+
+fn close(a: f64, b: f64, rel: f64) -> bool {
+    (a - b).abs() <= rel * b.abs()
+}
+
+#[test]
+fn golden_flange() {
+    let m = made("flange");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    assert_eq!(p.check.holes, Some(9));
+    // disc + hub - bore - 8 holes, from the formulas (48-sided circles are a touch smaller).
+    let pi = std::f64::consts::PI;
+    let want = pi * 40f64.powi(2) * 8.0 + pi * 18f64.powi(2) * 16.0 - pi * 100.0 * 24.0 - 8.0 * pi * 16.0 * 8.0;
+    assert!(close(p.check.volume, want, 0.01), "{} vs {want}", p.check.volume);
+    assert!(close(p.check.size[0], 80.0, 1e-6) && close(p.check.size[2], 24.0, 1e-6));
+}
+
+#[test]
+fn golden_shelf() {
+    let m = made("shelf");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    assert_eq!(p.check.holes, Some(3));
+    assert!(close(p.check.size[0], 800.0, 1e-9) && close(p.check.size[2], 900.0, 1e-9));
+    assert!(close(p.check.volume, 2.0 * 18.0 * 300.0 * 900.0 + 4.0 * 764.0 * 300.0 * 18.0, 1e-6), "{}", p.check.volume);
+}
+
+#[test]
+fn golden_sign() {
+    let m = made("sign");
+    assert_eq!(m.part_names(), ["plate", "frame"]);
+    let (plate, frame) = (&m.parts[0], &m.parts[1]);
+    assert!(plate.check.watertight && frame.check.watertight);
+    assert_eq!(plate.check.holes, Some(2));
+    assert_eq!(frame.check.holes, Some(1));
+    assert!(close(plate.check.size[0], 300.0, 1e-9));
+    assert!(frame.check.min[2] > 4.0);
+}
+
+#[test]
+fn golden_bolt() {
+    let m = made("bolt");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    assert_eq!(p.check.holes, Some(0));
+    assert!(close(p.check.size[2], 46.4, 1e-6), "{:?}", p.check.size);
+    assert!(close(p.check.size[1], 16.0, 1e-6), "{:?}", p.check.size);
+}
+
+#[test]
+fn golden_lamp() {
+    let m = made("lamp");
+    assert_eq!(m.part_names(), ["base", "stem", "shade"]);
+    for p in &m.parts {
+        assert!(p.check.watertight, "{}: {:?}", p.name, p.check);
+    }
+    let shade = &m.parts[2];
+    assert_eq!(shade.check.holes, Some(1), "an open shade is a ring: {:?}", shade.check);
+    assert!(close(shade.check.size[0], 220.0, 1e-6));
+}
+
+// ── Version 2 samples ──
+
+#[test]
+fn v2_screw_thread() {
+    let m = made("screw");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    assert_eq!(p.check.holes, Some(0));
+    assert!(close(p.check.size[2], 46.4, 1e-6), "{:?}", p.check.size);
+    // The thread's crest is the 10 mm diameter; its root is 0.6134 * 1.5 deeper.
+    assert!(p.check.max[2] > 46.3 && p.check.triangles < 8000, "{:?}", p.check);
+}
+
+#[test]
+fn v2_mug_hollow_and_sweep() {
+    let m = made("mug");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    // An open cup is a ball to topology; the handle adds one hole.
+    assert_eq!(p.check.holes, Some(1), "{:?}", p.check);
+    assert!(close(p.check.size[2], 90.0, 1e-6));
+    assert!(p.check.max[0] > 70.0, "the handle sticks out: {:?}", p.check);
+}
+
+#[test]
+fn v2_vase_loft() {
+    let m = made("vase");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    assert_eq!(p.check.holes, Some(0));
+    assert!(close(p.check.size[2], 180.0, 1e-6) && close(p.check.max[0], 45.0, 1e-3), "{:?}", p.check);
+}
+
+#[test]
+fn v2_nameplate_text() {
+    let m = made("nameplate");
+    let l = &m.parts[1];
+    assert!(l.check.watertight, "{:?}", l.check);
+    // J o y C r e a t e: 9 letters, holes in o, e, a, e.
+    assert_eq!(l.check.pieces, 9, "{:?}", l.check);
+    assert_eq!(l.check.holes, Some(4), "{:?}", l.check);
+    assert!(l.check.size[0] < 130.0 && l.check.size[0] > 80.0, "{:?}", l.check.size);
+}
+
+#[test]
+fn v3_detail_from_outside() {
+    let src = sample("flange");
+    let light = make_with(src, true, Some(Detail::Light)).unwrap();
+    let heavy = make_with(src, true, Some(Detail::Heavy)).unwrap();
+    let (l, h) = (&light.parts[0].check, &heavy.parts[0].check);
+    assert!(l.watertight && h.watertight);
+    assert!(l.triangles < made("flange").parts[0].check.triangles && h.triangles > l.triangles * 2, "{} {}", l.triangles, h.triangles);
+    // The file's own detail line loses to the one from outside.
+    let m = make_with(&format!("detail high\n{src}"), true, Some(Detail::Light)).unwrap();
+    assert_eq!(m.parts[0].check.triangles, l.triangles);
+}
+
+#[test]
+fn v3_joy3d_object() {
+    let m = made("mug");
+    let (glb, obj) = export::joy3d(&m, &[], "mug", "mug.glb");
+    assert_eq!(&glb[0..4], b"glTF");
+    let n = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let doc: serde_json::Value = serde_json::from_slice(&glb[20..20 + n]).unwrap();
+    let (lo, hi) = (&doc["accessors"][0]["min"], &doc["accessors"][0]["max"]);
+    let f = |v: &serde_json::Value, k: usize| v[k].as_f64().unwrap();
+    // Stands on its base (y up, metres), centred on x and z.
+    assert!(f(lo, 1).abs() < 1e-6, "{lo}");
+    assert!((f(hi, 1) - 0.09).abs() < 1e-6, "{hi}");
+    assert!((f(lo, 2) + f(hi, 2)).abs() < 1e-6 && (f(lo, 0) + f(hi, 0)).abs() < 1e-6, "{lo} {hi}");
+    assert_eq!(obj["add"]["cmd"], "add");
+    assert_eq!(obj["add"]["file"], "mug.glb");
+    assert_eq!(obj["object"]["scale"], serde_json::json!([1.0, 1.0, 1.0]));
+    assert!(obj["warnings"].as_array().unwrap().is_empty(), "{obj}");
+    // Colours go out as linear numbers Joy 3D turns back into the same sRGB.
+    let c = doc["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][0].as_f64().unwrap() as f32;
+    let back = if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
+    assert!((back - m.parts[0].material.color[0]).abs() < 1e-4);
+}
+
+#[test]
+fn v3_saved_joy3d_export() {
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), "vase", sample("vase"), true).unwrap();
+    let p = export_saved(dir.path(), "vase", Format::Joy3d, &[], None, Some(Detail::Light)).unwrap();
+    assert!(p.to_string_lossy().ends_with("vase-joy3d.glb"), "{p:?}");
+    let side: serde_json::Value = serde_json::from_slice(&std::fs::read(p.with_extension("json")).unwrap()).unwrap();
+    assert_eq!(side["add"]["file"], "vase-joy3d.glb");
+    assert!(side["triangles"].as_u64().unwrap() > 100);
+}
+
+#[test]
+fn v2_problems() {
+    let bad = |src: &str, code: &str| {
+        let e = make(src, true).err().unwrap_or_else(|| panic!("{src} should fail"));
+        assert!(e.iter().any(|p| p.code == code), "{src}: {:?}", e);
+    };
+    bad("part a\n  thread diameter 7 length 10", "pitch");
+    bad("part a\n  block 4\n  hollow 3", "hollow");
+    bad("part a\n  loft circle 10 z 0 rect 5 5", "loft");
+    bad("part a\n  loft circle 10 z 5 circle 4 z 0", "loft");
+    bad("part a\n  sweep circle 2", "sweep");
+    bad("part a\n  text size 10 height 2", "text");
+    bad("detail extreme\npart a\n  block 1", "bad_detail");
+}
+
+#[test]
+fn files_are_well_formed() {
+    let m = made("flange");
+    let g = export::glb(&m, &[]);
+    assert_eq!(&g[0..4], b"glTF");
+    assert_eq!(u32::from_le_bytes(g[8..12].try_into().unwrap()) as usize, g.len());
+    let n = u32::from_le_bytes(g[12..16].try_into().unwrap()) as usize;
+    let doc: Value = serde_json::from_slice(&g[20..20 + n]).unwrap();
+    assert_eq!(doc["meshes"][0]["name"], "flange");
+    // 80 mm across is 0.08 m in glTF.
+    assert!((doc["accessors"][0]["max"][0].as_f64().unwrap() - 0.04).abs() < 1e-6);
+    let s = export::stl(&m, &[]);
+    let count = u32::from_le_bytes(s[80..84].try_into().unwrap()) as usize;
+    assert_eq!(count, m.parts[0].mesh.tri.len());
+    assert_eq!(s.len(), 84 + 50 * count);
+    let png = preview::png(&m, 256, None);
+    assert_eq!(&png[1..4], b"PNG");
+}
+
+#[test]
+fn units_convert() {
+    let m = make("units cm\npart a\n  block 10mm 2 1in\n", true).unwrap();
+    let s = m.parts[0].check.size;
+    assert!(close(s[0], 1.0, 1e-9) && close(s[1], 2.0, 1e-9) && close(s[2], 2.54, 1e-9), "{s:?}");
+    let stl = export::stl(&m, &[]);
+    assert!(!stl.is_empty());
+}
+
+#[test]
+fn problems_an_agent_can_act_on() {
+    let e = make("part a\n  cylinder radius 4\n", true).unwrap_err();
+    assert_eq!(e[0].code, "missing");
+    assert!(e[0].hint.contains("height"), "{}", e[0]);
+    let e = make("part a\n  block 10 10 10\n  subtract block 20 20 20\n", true).unwrap_err();
+    assert_eq!(e[0].code, "empty_result");
+    let e = make("part a in gold\n  block 1\n", true).unwrap_err();
+    assert_eq!(e[0].code, "unknown_material");
+    let e = make("part a\n  block 10 10 10 round vertical edges 6\n", true).unwrap_err();
+    assert_eq!(e[0].code, "edge_too_big");
+    let e = make("part a\n  block w 10 10\n", true).unwrap_err();
+    assert_eq!(e[0].code, "unknown_name");
+    assert!(e[0].hint.contains("let w"));
+}
+
+#[test]
+fn edge_treatments() {
+    let plain = make("part a\n  block 20 20 10\n", true).unwrap().parts[0].check.volume;
+    let round = make("part a\n  block 20 20 10 round vertical edges 3\n", true).unwrap().parts[0].check.clone();
+    let chamfer = make("part a\n  block 20 20 10 chamfer edges 1\n", true).unwrap().parts[0].check.clone();
+    assert!(round.watertight && chamfer.watertight);
+    // Rounding takes (4 - π)·r² from the footprint.
+    assert!(close(round.volume, plain - (4.0 - std::f64::consts::PI) * 9.0 * 10.0, 0.01), "{}", round.volume);
+    assert!(chamfer.volume < plain && chamfer.volume > plain - 12.0 * 20.0 * 0.5);
+}
+
+#[test]
+fn intersect_and_mirror() {
+    let m = make("part lens\n  sphere radius 10 detail 48\n  intersect sphere radius 10 detail 48 move 12 0 0\npart pair\n  block 4 move 5 0 0\n  mirror copy x\n", true).unwrap();
+    assert!(m.parts[0].check.watertight);
+    assert!(close(m.parts[0].check.size[0], 8.0, 0.02), "{:?}", m.parts[0].check.size);
+    assert_eq!(m.parts[1].check.pieces, 2);
+    assert!(close(m.parts[1].check.volume, 128.0, 1e-9));
+}
+
+#[test]
+fn saved_shapes_are_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, _) = save(dir.path(), "Pipe flange", sample("flange"), true).unwrap();
+    assert_eq!(s.link, "joy://shape/pipe-flange");
+    assert!(s.glb.exists() && s.preview.exists() && s.source.exists());
+    assert_eq!(get(dir.path(), "joy://shape/pipe-flange").unwrap(), s);
+    assert_eq!(list(dir.path()).len(), 1);
+    let stl = export_saved(dir.path(), "pipe-flange", Format::Stl, &[], None, None).unwrap();
+    assert!(stl.ends_with("exports/pipe-flange.stl") || stl.ends_with("exports\\pipe-flange.stl"));
+    assert!(export_saved(dir.path(), "pipe-flange", Format::Glb, &["lid".into()], None, None).is_err());
+    assert!(get(dir.path(), "../etc").is_none());
+}

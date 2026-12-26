@@ -1,0 +1,732 @@
+//! Lines to solids: values, materials, shapes and the steps of each part.
+
+use crate::csg::{self, Poly};
+use crate::geom::{Xf, V3};
+use crate::lang::{Expr, Item, Line, Pos, Step, Unit};
+use crate::{more, prims, text, Material, Problem};
+use std::collections::HashMap;
+
+/// Most copies one shape line may make (around, grid, at together).
+const MAX_COPIES: usize = 2000;
+const MAX_SIDES: usize = 512;
+
+pub struct Built {
+    pub unit: Unit,
+    pub parts: Vec<(String, Material, Vec<Poly>, Pos)>,
+    /// Boolean tolerance in the file's units.
+    pub eps: f64,
+}
+
+struct Env {
+    unit: Unit,
+    /// How round round things are: 1 normal, below 1 fewer sides.
+    detail: f64,
+    vars: HashMap<String, f64>,
+    materials: HashMap<String, Material>,
+}
+
+type R<T> = Result<T, Problem>;
+
+impl Env {
+    /// Sides for a circle of radius `r` (file units): more for bigger
+    /// circles, never fewer than 12, so small holes stay cheap to draw.
+    fn auto_sides(&self, r: f64) -> usize {
+        let mm = (r * self.unit.mm()).abs();
+        let n = (6.0 * mm.sqrt() * self.detail).round() as usize;
+        n.div_ceil(4).max(3) * 4
+    }
+
+    fn sides_for(&self, r: f64) -> usize {
+        // Light models may go down to 8 sides on small circles.
+        let least = ((12.0 * self.detail.min(1.0)) / 4.0).ceil() as usize * 4;
+        self.auto_sides(r).clamp(least.max(8), 128)
+    }
+    fn value(&self, e: &Expr, pos: Pos) -> R<f64> {
+        Ok(match e {
+            Expr::Num(v, None) => *v,
+            Expr::Num(v, Some(Unit::Deg)) => *v,
+            Expr::Num(v, Some(u)) => v * u.mm() / self.unit.mm(),
+            Expr::Var(n, p) => *self.vars.get(n).ok_or_else(|| Problem::at(*p, "unknown_name", format!("'{n}' has no value"), &format!("Give it one first with a line like: let {n} = 10")))?,
+            Expr::Neg(a) => -self.value(a, pos)?,
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (self.value(a, pos)?, self.value(b, pos)?);
+                match op {
+                    '+' => a + b,
+                    '-' => a - b,
+                    '*' => a * b,
+                    _ => {
+                        if b == 0.0 {
+                            return Err(Problem::at(pos, "divide_by_zero", "this sum divides by zero".into(), "Check the value after /."));
+                        }
+                        a / b
+                    }
+                }
+            }
+        })
+    }
+}
+
+/// A shape line split into runs: the values before any word, then each word with the values after it.
+struct Runs<'a> {
+    verb: &'a str,
+    pos: Pos,
+    runs: Vec<(Option<(&'a str, Pos)>, Vec<&'a Item>)>,
+}
+
+impl<'a> Runs<'a> {
+    fn new(verb: &'a str, pos: Pos, items: &'a [Item]) -> Runs<'a> {
+        let mut runs: Vec<(Option<(&str, Pos)>, Vec<&Item>)> = vec![(None, vec![])];
+        for it in items {
+            match it {
+                Item::Word(w, p) => runs.push((Some((w.as_str(), *p)), vec![])),
+                other => runs.last_mut().map(|r| r.1.push(other)).unwrap_or(()),
+            }
+        }
+        Runs { verb, pos, runs }
+    }
+
+    fn has(&self, w: &str) -> bool {
+        self.runs.iter().any(|r| r.0.is_some_and(|(x, _)| x == w))
+    }
+
+    fn after(&self, w: &str) -> Option<&Vec<&'a Item>> {
+        self.runs.iter().find(|r| r.0.is_some_and(|(x, _)| x == w)).map(|r| &r.1)
+    }
+
+    fn nums(env: &Env, items: &[&Item]) -> R<Vec<f64>> {
+        items
+            .iter()
+            .map(|it| match it {
+                Item::Value(e, p) => env.value(e, *p),
+                other => Err(Problem::at(other.pos(), "expected_number", "expected a number here".into(), "Give a plain number, a unit number like 4mm, or a let name.")),
+            })
+            .collect()
+    }
+
+    fn num(&self, env: &Env, w: &str) -> R<Option<f64>> {
+        match self.after(w) {
+            None => Ok(None),
+            Some(items) => {
+                let v = Self::nums(env, items)?;
+                match v.as_slice() {
+                    [x] => Ok(Some(*x)),
+                    _ => Err(Problem::at(self.pos, "one_number", format!("{w} takes one number, it has {}", v.len()), &format!("Write {w} and one number, like {w} 10."))),
+                }
+            }
+        }
+    }
+
+    fn need(&self, env: &Env, w: &str, example: &str) -> R<f64> {
+        self.num(env, w)?.ok_or_else(|| Problem::at(self.pos, "missing", format!("{} needs {w}", self.verb), &format!("For example: {example}")))
+    }
+
+    fn positional(&self, env: &Env) -> R<Vec<f64>> {
+        Self::nums(env, &self.runs[0].1)
+    }
+
+    fn triple(&self, env: &Env, w: &str) -> R<Option<V3>> {
+        match self.after(w) {
+            None => Ok(None),
+            Some(items) => {
+                let v = point_or_nums(env, items)?;
+                match v.as_slice() {
+                    [x, y, z] => Ok(Some([*x, *y, *z])),
+                    _ => Err(Problem::at(self.pos, "three_numbers", format!("{w} takes x y z"), &format!("Write {w} 0 0 10 or {w} (0, 0, 10)."))),
+                }
+            }
+        }
+    }
+
+    fn points(&self, env: &Env, items: &[&Item]) -> R<Vec<Vec<f64>>> {
+        items
+            .iter()
+            .map(|it| match it {
+                Item::Point(es, p) => es.iter().map(|e| env.value(e, *p)).collect(),
+                other => Err(Problem::at(other.pos(), "expected_point", "expected a point like (1, 2) here".into(), "Write points in brackets: (x, y) or (x, y, z).")),
+            })
+            .collect()
+    }
+
+    fn sides(&self, env: &Env, w: &str, default: usize) -> R<usize> {
+        let n = self.num(env, w)?.map(|v| v.round() as i64).unwrap_or(default as i64);
+        if !(3..=MAX_SIDES as i64).contains(&n) {
+            return Err(Problem::at(self.pos, "bad_sides", format!("{w} must be 3 to {MAX_SIDES}, not {n}"), "48 looks round for most parts; 96 for big round faces."));
+        }
+        Ok(n as usize)
+    }
+}
+
+fn point_or_nums(env: &Env, items: &[&Item]) -> R<Vec<f64>> {
+    if let [Item::Point(es, p)] = items {
+        return es.iter().map(|e| env.value(e, *p)).collect();
+    }
+    Runs::nums(env, items)
+}
+
+/// An outline word with its values: circle R, rect W D, ngon N R, outline (x, y)...
+fn outline_of(env: &Env, w: &str, vals: &[&Item], pos: Pos) -> R<Vec<[f64; 2]>> {
+    let nums = |n: usize, ex: &str| -> R<Vec<f64>> {
+        let v = Runs::nums(env, vals)?;
+        if v.len() != n || v.iter().any(|x| *x <= 0.0) {
+            return Err(Problem::at(pos, "outline", format!("{w} takes {n} number{} above 0", if n == 1 { "" } else { "s" }), &format!("For example: {ex}")));
+        }
+        Ok(v)
+    };
+    Ok(match w {
+        "circle" => {
+            let v = nums(1, "circle 10 (the radius)")?;
+            more::circle(v[0], env.sides_for(v[0]))
+        }
+        "rect" => {
+            let v = nums(2, "rect 40 20 (width and depth)")?;
+            let (a, b) = (v[0] / 2.0, v[1] / 2.0);
+            vec![[-a, -b], [a, -b], [a, b], [-a, b]]
+        }
+        "ngon" => {
+            let v = nums(2, "ngon 6 10 (sides, then radius)")?;
+            if v[0].round() < 3.0 || v[0].round() > MAX_SIDES as f64 {
+                return Err(Problem::at(pos, "outline", "ngon needs 3 or more sides".into(), "For example: ngon 6 10"));
+            }
+            more::ngon(v[0].round() as usize, v[1])
+        }
+        "outline" => {
+            let pts: Vec<[f64; 2]> = vals
+                .iter()
+                .map(|it| match it {
+                    Item::Point(es, p) if es.len() == 2 => Ok([env.value(&es[0], *p)?, env.value(&es[1], *p)?]),
+                    other => Err(Problem::at(other.pos(), "expected_point", "outline takes points of two numbers".into(), "Write outline (0, 0) (20, 0) (10, 15).")),
+                })
+                .collect::<R<_>>()?;
+            if pts.len() < 3 || prims::area2(&pts).abs() < 1e-12 {
+                return Err(Problem::at(pos, "outline", "an outline needs 3 or more points around an area".into(), "Write outline (0, 0) (20, 0) (10, 15)."));
+            }
+            more::tidy(pts)
+        }
+        other => return Err(Problem::at(pos, "outline", format!("'{other}' is not an outline"), "Outlines are circle R, rect W D, ngon N R and outline (x, y) ...")),
+    })
+}
+
+fn positive(v: f64, what: &str, pos: Pos) -> R<f64> {
+    if v > 0.0 && v.is_finite() {
+        Ok(v)
+    } else {
+        Err(Problem::at(pos, "not_positive", format!("{what} must be more than 0, not {v}"), "Sizes are lengths above zero."))
+    }
+}
+
+const SHAPES: &[&str] = &["block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "thread", "loft", "sweep", "text"];
+const SHAPE_LIST: &str = "Shapes are block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep and text.";
+
+const PLACE: &[&str] = &["turn", "move", "around", "grid", "step", "at", "start"];
+
+fn shape(env: &Env, verb: &str, items: &[Item], pos: Pos, eps: f64) -> R<Vec<Poly>> {
+    // The shape's own words, then where it goes (radius after around is the ring's).
+    let cut = items.iter().position(|i| matches!(i, Item::Word(w, _) if PLACE.contains(&w.as_str()))).unwrap_or(items.len());
+    let r = Runs::new(verb, pos, &items[..cut]);
+    let pl = Runs::new(verb, pos, &items[cut..]);
+    let radius = |r: &Runs| -> R<Option<f64>> {
+        Ok(match (r.num(env, "radius")?, r.num(env, "diameter")?) {
+            (Some(v), _) => Some(v),
+            (None, Some(d)) => Some(d / 2.0),
+            _ => None,
+        })
+    };
+    let base = match verb {
+        "block" => {
+            let p = r.positional(env)?;
+            let mut s = match p.as_slice() {
+                [a] => [*a, *a, *a],
+                [a, b, c] => [*a, *b, *c],
+                [] => [0.0; 3],
+                _ => return Err(Problem::at(pos, "block_size", format!("block takes 1 or 3 sizes, it has {}", p.len()), "Write block 80 40 8 (width depth height) or block 10 for a cube.")),
+            };
+            for (k, w) in ["width", "depth", "height"].iter().enumerate() {
+                if let Some(v) = r.num(env, w)? {
+                    s[k] = v;
+                }
+            }
+            for (k, w) in ["width", "depth", "height"].iter().enumerate() {
+                positive(s[k], &format!("block {w}"), pos)?;
+            }
+            // Edges: round vertical edges R, chamfer vertical edges C, chamfer (all) edges C.
+            let edge = ["round", "chamfer"].into_iter().find(|w| r.has(w));
+            match edge {
+                None => prims::block(s),
+                Some(kind) => {
+                    let mut amount = None;
+                    let mut vertical = false;
+                    let mut seen = false;
+                    for (w, vals) in &r.runs {
+                        let Some((w, _)) = w else { continue };
+                        if *w == kind {
+                            seen = true;
+                        } else if seen && !matches!(*w, "vertical" | "all" | "edges") {
+                            break;
+                        }
+                        if seen {
+                            vertical |= *w == "vertical";
+                            if amount.is_none() && !vals.is_empty() {
+                                amount = Runs::nums(env, vals)?.first().copied();
+                            }
+                        }
+                    }
+                    let a = positive(amount.ok_or_else(|| Problem::at(pos, "edge_amount", format!("{kind} needs a size"), &format!("Write {kind} vertical edges 2 or {kind} edges 2.")))?, kind, pos)?;
+                    let limit = if kind == "round" || vertical { s[0].min(s[1]) / 2.0 } else { s[0].min(s[1]).min(s[2]) / 2.0 };
+                    if a >= limit {
+                        return Err(Problem::at(pos, "edge_too_big", format!("{kind} {a} is too big for this block"), &format!("Keep it under {limit:.3}, half the smallest side it cuts.")));
+                    }
+                    if kind == "round" {
+                        if !vertical && r.has("edges") && r.has("all") {
+                            return Err(Problem::at(pos, "not_yet", "rounding every edge is not in this version".into(), "Use round vertical edges R, or chamfer edges C for every edge."));
+                        }
+                        prims::prism(&prims::rect_outline(s[0], s[1], 0.0, a, 8), s[2])
+                    } else if vertical {
+                        prims::prism(&prims::rect_outline(s[0], s[1], a, 0.0, 0), s[2])
+                    } else {
+                        prims::chamfered_block(s, a, eps)
+                    }
+                }
+            }
+        }
+        "cylinder" => {
+            let p = r.positional(env)?;
+            let rad = radius(&r)?.or(p.first().copied()).ok_or_else(|| Problem::at(pos, "missing", "cylinder needs radius or diameter".into(), "For example: cylinder radius 10 height 20"))?;
+            let h = r.num(env, "height")?.or(p.get(1).copied()).ok_or_else(|| Problem::at(pos, "missing", "cylinder needs height".into(), "For example: cylinder radius 10 height 20"))?;
+            prims::cylinder(positive(rad, "radius", pos)?, rad, positive(h, "height", pos)?, r.sides(env, "sides", env.sides_for(rad))?)
+        }
+        "cone" => {
+            let bottom = radius(&r)?.or(r.num(env, "bottom")?).ok_or_else(|| Problem::at(pos, "missing", "cone needs radius (the bottom) ".into(), "For example: cone radius 10 top 4 height 20"))?;
+            let top = r.num(env, "top")?.unwrap_or(0.0);
+            if top < 0.0 {
+                return Err(Problem::at(pos, "not_positive", "cone top can't be below 0".into(), "top 0 makes a point."));
+            }
+            let h = r.need(env, "height", "cone radius 10 top 4 height 20")?;
+            prims::cylinder(positive(bottom, "radius", pos)?, top, positive(h, "height", pos)?, r.sides(env, "sides", env.sides_for(bottom.max(top)))?)
+        }
+        "sphere" => {
+            let rad = radius(&r)?.or(r.positional(env)?.first().copied()).ok_or_else(|| Problem::at(pos, "missing", "sphere needs radius or diameter".into(), "For example: sphere radius 10"))?;
+            prims::sphere(positive(rad, "radius", pos)?, r.sides(env, "detail", env.sides_for(rad).max(16))?)
+        }
+        "torus" => {
+            let big = r.need(env, "radius", "torus radius 30 tube 5")?;
+            let tube = r.need(env, "tube", "torus radius 30 tube 5")?;
+            if tube >= big {
+                return Err(Problem::at(pos, "torus_tube", "the tube must be thinner than the radius".into(), "Make tube less than radius, like torus radius 30 tube 5."));
+            }
+            let n = r.sides(env, "sides", env.sides_for(big + tube))?;
+            prims::torus(positive(big, "radius", pos)?, positive(tube, "tube", pos)?, n, (n / 2).max(8))
+        }
+        "prism" | "revolve" => {
+            let pts = r.points(env, &r.runs[0].1)?;
+            if pts.len() < 3 || pts.iter().any(|p| p.len() != 2) {
+                return Err(Problem::at(pos, "outline", format!("{verb} needs at least 3 points of two numbers"), if verb == "prism" { "For example: prism (0, 0) (40, 0) (0, 30) height 5" } else { "For example: revolve (0, 0) (20, 0) (20, 5) (0, 5) — each point is (distance from the z axis, height)" }));
+            }
+            let pts: Vec<[f64; 2]> = pts.iter().map(|p| [p[0], p[1]]).collect();
+            if prims::area2(&pts).abs() < 1e-12 {
+                return Err(Problem::at(pos, "outline", "the points make no area".into(), "The points must go around a shape, not along a line."));
+            }
+            if verb == "prism" {
+                let h = r.need(env, "height", "prism (0, 0) (40, 0) (0, 30) height 5")?;
+                prims::prism(&pts, positive(h, "height", pos)?)
+            } else {
+                if pts.iter().any(|p| p[0] < 0.0) {
+                    return Err(Problem::at(pos, "revolve_side", "revolve points must not cross the z axis".into(), "The first number of each point is the distance from the axis: 0 or more."));
+                }
+                prims::revolve(&pts, r.sides(env, "sides", env.sides_for(pts.iter().map(|p| p[0]).fold(0.0, f64::max)))?)
+            }
+        }
+        "thread" => {
+            let d = radius(&r)?.map(|v| v * 2.0).ok_or_else(|| Problem::at(pos, "missing", "thread needs diameter (or radius)".into(), "For example: thread diameter 10 length 20 (M10, pitch 1.5 is picked for you)"))?;
+            let d = positive(d, "diameter", pos)?;
+            let len = positive(r.need(env, "length", "thread diameter 10 length 20")?, "length", pos)?;
+            let pitch = match r.num(env, "pitch")? {
+                Some(p) => positive(p, "pitch", pos)?,
+                None => more::metric_pitch(d * env.unit.mm()).map(|p| p / env.unit.mm()).ok_or_else(|| Problem::at(pos, "pitch", format!("there is no standard pitch for diameter {d}"), "Give one: thread diameter 7 pitch 1 length 20. Standard sizes (M2 to M36) get theirs automatically."))?,
+            };
+            if pitch * 0.6134 >= d / 2.0 * 0.8 {
+                return Err(Problem::at(pos, "pitch", "the pitch is too big for this diameter".into(), "Use a smaller pitch; for M10 it is 1.5."));
+            }
+            let sides = r.sides(env, "sides", env.sides_for(d / 2.0).max(24))?;
+            let rod = more::thread(d / 2.0, pitch, len, sides, eps);
+            if r.has("chamfer") {
+                // 45 degree chamfers at both ends, down to the thread's root.
+                let (rr, root, h) = (d / 2.0 + pitch * 0.1, d / 2.0 - pitch * 0.6134, len / 2.0 + pitch * 0.01);
+                let k = rr - root;
+                if 2.0 * k >= len {
+                    return Err(Problem::at(pos, "chamfer", "the thread is too short to chamfer".into(), "Make it longer than two pitches, or leave out chamfer."));
+                }
+                let cutter = prims::revolve(&[[0.0, -h], [root, -h], [rr, -h + k], [rr, h - k], [root, h], [0.0, h]], sides);
+                csg::intersect(rod, cutter, eps)
+            } else {
+                rod
+            }
+        }
+        "loft" => {
+            let mut sections: Vec<(Vec<[f64; 2]>, f64)> = vec![];
+            let mut cur: Option<(Vec<[f64; 2]>, Pos)> = None;
+            let mut most = 0usize;
+            for (w, vals) in &r.runs {
+                let Some((w, wpos)) = w else { continue };
+                if *w == "z" {
+                    let (o, _) = cur.take().ok_or_else(|| Problem::at(*wpos, "loft", "z must come after an outline".into(), "Write loft circle 20 z 0 rect 20 20 z 30."))?;
+                    let z = Runs::nums(env, vals)?;
+                    let [z] = z.as_slice() else {
+                        return Err(Problem::at(*wpos, "one_number", "z takes one number".into(), "Write z 30."));
+                    };
+                    sections.push((o, *z));
+                } else if *w != "sides" {
+                    if let Some((_, p)) = &cur {
+                        return Err(Problem::at(*p, "loft", "this outline has no z".into(), "Give each outline its height: circle 20 z 0."));
+                    }
+                    let o = outline_of(env, w, vals, *wpos)?;
+                    most = most.max(o.len());
+                    cur = Some((o, *wpos));
+                }
+            }
+            if let Some((_, p)) = cur {
+                return Err(Problem::at(p, "loft", "the last outline has no z".into(), "Give each outline its height: rect 20 20 z 30."));
+            }
+            let n = r.sides(env, "sides", most.max(24))?;
+            more::loft(&sections, n).map_err(|m| Problem::at(pos, "loft", m, "For example: loft circle 20 z 0 rect 24 24 z 40 circle 8 z 60"))?
+        }
+        "sweep" => {
+            let (w, vals) = r.runs.iter().find_map(|(w, v)| w.filter(|(w, _)| matches!(*w, "circle" | "rect" | "ngon" | "outline")).map(|w| (w, v))).ok_or_else(|| Problem::at(pos, "sweep", "sweep needs an outline: circle, rect, ngon or outline".into(), "For example: sweep circle 3 path (0, 0, 0) (40, 0, 0) (40, 30, 10)"))?;
+            let prof = outline_of(env, w.0, vals, w.1)?;
+            let path = r.points(env, r.after("path").ok_or_else(|| Problem::at(pos, "sweep", "sweep needs a path".into(), "Write path and points of three numbers: path (0, 0, 0) (40, 0, 0)"))?)?;
+            if path.iter().any(|p| p.len() != 3) {
+                return Err(Problem::at(pos, "sweep", "path points need three numbers".into(), "Write path (0, 0, 0) (40, 0, 0) (40, 30, 10)."));
+            }
+            let path: Vec<V3> = path.iter().map(|p| [p[0], p[1], p[2]]).collect();
+            more::sweep(&prof, &path).map_err(|m| Problem::at(pos, "sweep", m, "Paths bend at their points; keep bends under about 110 degrees."))?
+        }
+        "text" => {
+            let Some(Item::Text(t, _)) = r.runs[0].1.first() else {
+                return Err(Problem::at(pos, "text", "text needs words in quotes".into(), "For example: text \"Joy\" size 20 height 3"));
+            };
+            let size = positive(r.need(env, "size", "text \"Joy\" size 20 height 3")?, "size", pos)?;
+            let h = positive(r.need(env, "height", "text \"Joy\" size 20 height 3")?, "height", pos)?;
+            let font = match r.after("font").and_then(|v| v.first()) {
+                None => "bold".to_string(),
+                Some(Item::Value(Expr::Var(f, _), _)) | Some(Item::Text(f, _)) if text::FONTS.contains(&f.as_str()) => f.clone(),
+                Some(_) => return Err(Problem::at(pos, "font", "that font is not bundled".into(), "Fonts are bold and regular (Inter).")),
+            };
+            let align = if r.has("left") { text::Align::Left } else if r.has("right") { text::Align::Right } else { text::Align::Center };
+            let steps = ((size * env.unit.mm()).sqrt() * env.detail).round().clamp(2.0, 12.0) as usize;
+            text::solid(t, &font, size, h, align, steps, eps).map_err(|m| Problem::at(pos, "text", m, "Use letters the font has (Latin, Greek and Cyrillic)."))?
+        }
+        _ => return Err(Problem::at(pos, "unknown_shape", format!("'{verb}' is not a shape"), SHAPE_LIST)),
+    };
+    // Placement: turn, then move, then copies.
+    let mut m = Xf::ID;
+    if let Some(t) = pl.triple(env, "turn")? {
+        m = Xf::turn(t).then_after(m);
+    }
+    if let Some(d) = pl.triple(env, "move")? {
+        m = Xf::move_by(d).then_after(m);
+    }
+    let mut copies = vec![Xf::ID];
+    if let Some(items) = pl.after("around") {
+        let n = Runs::nums(env, items)?;
+        let [n] = n.as_slice() else {
+            return Err(Problem::at(pos, "around", "around takes how many copies".into(), "Write around 6 radius 20 (and start 15 to turn the first one)."));
+        };
+        let n = n.round() as usize;
+        let rad = pl.need(env, "radius", "around 6 radius 20")?;
+        let start = pl.num(env, "start")?.unwrap_or(0.0);
+        if n == 0 {
+            return Err(Problem::at(pos, "around", "around needs at least 1 copy".into(), "Write around 6 radius 20."));
+        }
+        copies = (0..n).map(|i| start + 360.0 * i as f64 / n as f64).map(|a| Xf::turn([0.0, 0.0, a]).then_after(Xf::move_by([rad, 0.0, 0.0]))).collect();
+    }
+    if let Some(items) = pl.after("grid") {
+        let g = Runs::nums(env, items)?;
+        let step = pl.after("step").map(|s| Runs::nums(env, s)).transpose()?.unwrap_or_default();
+        let ([nx, ny], [sx, sy]) = (g.as_slice(), step.as_slice()) else {
+            return Err(Problem::at(pos, "grid", "grid takes counts across and along, and step their spacing".into(), "Write grid 4 3 step 20 15."));
+        };
+        let (nx, ny) = (nx.round().max(1.0) as usize, ny.round().max(1.0) as usize);
+        let mut out = vec![];
+        for c in &copies {
+            for i in 0..nx {
+                for j in 0..ny {
+                    let d = [(i as f64 - (nx - 1) as f64 / 2.0) * sx, (j as f64 - (ny - 1) as f64 / 2.0) * sy, 0.0];
+                    out.push(Xf::move_by(d).then_after(*c));
+                }
+            }
+        }
+        copies = out;
+    }
+    if let Some(items) = pl.after("at") {
+        let pts = pl.points(env, items)?;
+        if pts.is_empty() || pts.iter().any(|p| p.len() != 3) {
+            return Err(Problem::at(pos, "at", "at takes points of three numbers".into(), "Write at (10, 0, 0) (-10, 0, 0)."));
+        }
+        let mut out = vec![];
+        for c in &copies {
+            for p in &pts {
+                out.push(Xf::move_by([p[0], p[1], p[2]]).then_after(*c));
+            }
+        }
+        copies = out;
+    }
+    if copies.len() > MAX_COPIES {
+        return Err(Problem::at(pos, "too_many_copies", format!("this line makes {} copies", copies.len()), &format!("Keep it to {MAX_COPIES} or fewer.")));
+    }
+    let mut out: Vec<Poly> = vec![];
+    for c in copies {
+        let place = c.then_after(m);
+        let piece: Vec<Poly> = base.iter().filter_map(|p| p.transformed(&place)).collect();
+        out = if out.is_empty() { piece } else { csg::union(out, piece, eps) };
+    }
+    Ok(out)
+}
+
+pub fn named_color(w: &str) -> Option<[f32; 3]> {
+    let hex = match w {
+        "white" => "f2f2f0",
+        "black" => "1d1d1f",
+        "grey" | "gray" => "8a8d91",
+        "steel" => "9aa0a6",
+        "aluminium" | "aluminum" => "c4c8cc",
+        "brass" => "c9a54a",
+        "copper" => "b8734a",
+        "gold" => "e6c04d",
+        "oak" => "b88c5a",
+        "walnut" => "6b4a33",
+        "red" => "d64545",
+        "orange" => "e8873a",
+        "yellow" => "f2cf4a",
+        "green" => "4aa564",
+        "blue" => "3f74d6",
+        "navy" => "1f2d5a",
+        "purple" => "8456c8",
+        "pink" => "e889b0",
+        _ => return None,
+    };
+    hex_color(hex)
+}
+
+pub fn hex_color(h: &str) -> Option<[f32; 3]> {
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some([((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0])
+}
+
+fn color_of(items: &[Item], pos: Pos) -> R<[f32; 3]> {
+    match items.first() {
+        Some(Item::Color(h, _)) => hex_color(h).ok_or_else(|| Problem::at(pos, "bad_color", "bad colour".into(), "Write #rrggbb.")),
+        Some(Item::Value(Expr::Var(w, _), p)) => named_color(w).ok_or_else(|| Problem::at(*p, "bad_color", format!("'{w}' is not a colour name"), "Use #rrggbb, or white, black, grey, steel, aluminium, brass, copper, gold, oak, walnut, red, orange, yellow, green, blue, navy, purple, pink.")),
+        _ => Err(Problem::at(pos, "bad_color", "color needs a colour".into(), "Write color #9aa0a6 or color steel.")),
+    }
+}
+
+fn material(env: &Env, name: &str, items: &[Item], pos: Pos) -> R<Material> {
+    let mut m = Material { name: name.to_string(), ..Material::default() };
+    let r = Runs::new("material", pos, items);
+    for (w, vals) in &r.runs {
+        let Some((w, wpos)) = w else {
+            if !vals.is_empty() {
+                return Err(Problem::at(pos, "material_words", "a material line is words with values".into(), "Write material steel color #9aa0a6 metal 0.9 rough 0.35"));
+            }
+            continue;
+        };
+        let owned: Vec<Item> = vals.iter().map(|i| (*i).clone()).collect();
+        match *w {
+            "color" | "colour" => m.color = color_of(&owned, *wpos)?,
+            "metal" | "rough" | "glow" => {
+                let v = Runs::nums(env, vals)?;
+                let [v] = v.as_slice() else {
+                    return Err(Problem::at(*wpos, "one_number", format!("{w} takes one number from 0 to 1"), &format!("Write {w} 0.5")));
+                };
+                let v = v.clamp(0.0, 1.0) as f32;
+                match *w {
+                    "metal" => m.metal = v,
+                    "rough" => m.rough = v,
+                    _ => m.glow = v,
+                }
+            }
+            other => return Err(Problem::at(*wpos, "material_words", format!("'{other}' is not a material setting"), "Materials take color, metal, rough and glow.")),
+        }
+    }
+    Ok(m)
+}
+
+fn apply(body: Vec<Poly>, m: Xf) -> Vec<Poly> {
+    body.iter().filter_map(|p| p.transformed(&m)).collect()
+}
+
+fn step(env: &Env, body: Vec<Poly>, mat: &mut Material, s: &Step, eps: f64) -> R<Vec<Poly>> {
+    let pos = s.pos;
+    let verb = s.verb.as_str();
+    if SHAPES.contains(&verb) {
+        let piece = shape(env, verb, &s.items, pos, eps)?;
+        return Ok(if body.is_empty() { piece } else { csg::union(body, piece, eps) });
+    }
+    match verb {
+        "add" | "subtract" | "intersect" => {
+            let Some(Item::Word(kind, kpos)) = s.items.first() else {
+                return Err(Problem::at(pos, "expected_shape", format!("{verb} needs a shape after it"), &format!("For example: {verb} cylinder radius 4 height 20")));
+            };
+            if !SHAPES.contains(&kind.as_str()) {
+                return Err(Problem::at(*kpos, "unknown_shape", format!("'{kind}' is not a shape"), SHAPE_LIST));
+            }
+            if body.is_empty() && verb != "add" {
+                return Err(Problem::at(pos, "nothing_yet", format!("nothing to {verb} from yet"), "Start the part with a shape line before subtract or intersect."));
+            }
+            let piece = shape(env, kind, &s.items[1..], *kpos, eps)?;
+            Ok(match verb {
+                "add" => csg::union(body, piece, eps),
+                "subtract" => csg::subtract(body, piece, eps),
+                _ => csg::intersect(body, piece, eps),
+            })
+        }
+        "move" | "turn" | "scale" => {
+            let v = point_or_nums(env, &s.items.iter().collect::<Vec<_>>())?;
+            let m = match (verb, v.as_slice()) {
+                ("scale", [k]) => Xf::scale([*k, *k, *k]),
+                ("scale", [x, y, z]) => Xf::scale([*x, *y, *z]),
+                ("move", [x, y, z]) => Xf::move_by([*x, *y, *z]),
+                ("turn", [x, y, z]) => Xf::turn([*x, *y, *z]),
+                _ => return Err(Problem::at(pos, "three_numbers", format!("{verb} takes x y z{}", if verb == "scale" { " or one number" } else { "" }), &format!("For example: {verb} {}", if verb == "turn" { "0 0 45" } else if verb == "scale" { "2" } else { "0 0 10" }))),
+            };
+            if verb == "scale" && v.iter().any(|k| *k == 0.0) {
+                return Err(Problem::at(pos, "flat_scale", "scale by 0 flattens the part".into(), "Use numbers above 0; a negative one mirrors."));
+            }
+            Ok(apply(body, m))
+        }
+        "hollow" => {
+            let v = Runs::nums(env, &s.items.iter().filter(|i| matches!(i, Item::Value(..))).collect::<Vec<_>>())?;
+            let [t] = v.as_slice() else {
+                return Err(Problem::at(pos, "hollow", "hollow takes the wall thickness".into(), "Write hollow 2, or hollow 2 open top for a cup."));
+            };
+            let t = positive(*t, "wall", pos)?;
+            if body.is_empty() {
+                return Err(Problem::at(pos, "nothing_yet", "nothing to hollow yet".into(), "Put hollow after the shapes it should empty."));
+            }
+            let has = |w: &str| s.items.iter().any(|i| matches!(i, Item::Word(x, _) if x == w));
+            let open = if has("top") { more::Open::Top } else if has("bottom") { more::Open::Bottom } else { more::Open::Closed };
+            more::hollow(body, t, open, eps * 10.0).map_err(|m| Problem::at(pos, "hollow", m, "Use thinner walls, or a bigger part."))
+        }
+        "mirror" => {
+            let copy = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "copy"));
+            let axis = s.items.iter().find_map(|i| match i {
+                Item::Word(w, _) if matches!(w.as_str(), "x" | "y" | "z") => Some(w.clone()),
+                _ => None,
+            });
+            let Some(axis) = axis else {
+                return Err(Problem::at(pos, "mirror_axis", "mirror needs x, y or z".into(), "mirror x flips across the x = 0 plane; mirror copy x keeps both halves."));
+            };
+            let k = match axis.as_str() {
+                "x" => [-1.0, 1.0, 1.0],
+                "y" => [1.0, -1.0, 1.0],
+                _ => [1.0, 1.0, -1.0],
+            };
+            let flipped = apply(body.clone(), Xf::scale(k));
+            Ok(if copy { csg::union(body, flipped, eps) } else { flipped })
+        }
+        "color" | "colour" => {
+            mat.color = color_of(&s.items, pos)?;
+            Ok(body)
+        }
+        "material" => match s.items.first() {
+            Some(Item::Value(Expr::Var(n, p), _)) => {
+                *mat = env.materials.get(n).cloned().ok_or_else(|| Problem::at(*p, "unknown_material", format!("there is no material '{n}'"), &format!("Add a line above the part: material {n} color #9aa0a6")))?;
+                Ok(body)
+            }
+            _ => Err(Problem::at(pos, "material_name", "material needs a name here".into(), "Write material steel (made by a material line at the top).")),
+        },
+        _ => Err(Problem::at(pos, "unknown_step", format!("'{verb}' is not something a part can do"), "A part's lines are a shape (block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep, text), add, subtract, intersect, hollow, move, turn, scale, mirror, color or material.")),
+    }
+}
+
+pub fn build(lines: &[Line]) -> Result<Built, Vec<Problem>> {
+    build_with(lines, None)
+}
+
+/// `detail` from outside the file wins over its `detail` line.
+pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Problem>> {
+    let mut env = Env { unit: Unit::Mm, detail: detail.unwrap_or(1.0), vars: HashMap::new(), materials: HashMap::new() };
+    let mut parts = vec![];
+    let mut problems = vec![];
+    let mut seen_part = false;
+    for l in lines {
+        match l {
+            Line::Units(u, pos) => {
+                if seen_part || !env.vars.is_empty() {
+                    problems.push(Problem::at(*pos, "units_late", "units must come before any let or part".into(), "Move the units line to the top of the file."));
+                }
+                env.unit = *u;
+            }
+            Line::Detail(d, _) => {
+                if detail.is_none() {
+                    env.detail = *d;
+                }
+            }
+            Line::Let(n, e, pos) => match env.value(e, *pos) {
+                Ok(v) => {
+                    env.vars.insert(n.clone(), v);
+                }
+                Err(p) => problems.push(p),
+            },
+            Line::Material(n, items, pos) => match material(&env, n, items, *pos) {
+                Ok(m) => {
+                    env.materials.insert(n.clone(), m);
+                }
+                Err(p) => problems.push(p),
+            },
+            Line::Part { .. } => {}
+        }
+    }
+    let eps = 1e-5 / env.unit.mm();
+    for l in lines {
+        let Line::Part { name, material, steps, pos } = l else { continue };
+        seen_part = true;
+        if parts.iter().any(|(n, ..): &(String, Material, Vec<Poly>, Pos)| n == name) {
+            problems.push(Problem::at(*pos, "same_name", format!("there are two parts named '{name}'"), "Give each part its own name."));
+            continue;
+        }
+        let mut mat = match material {
+            Some(m) => match env.materials.get(m) {
+                Some(x) => x.clone(),
+                None => {
+                    problems.push(Problem::at(*pos, "unknown_material", format!("there is no material '{m}'"), &format!("Add a line above the part: material {m} color #9aa0a6")));
+                    continue;
+                }
+            },
+            None => Material { name: "default".into(), ..Material::default() },
+        };
+        if steps.is_empty() {
+            problems.push(Problem::at(*pos, "empty_part", format!("part '{name}' has no lines"), "Indent its shape lines under it, like:  part base\\n  block 40 40 4"));
+            continue;
+        }
+        let mut body = vec![];
+        let mut failed = false;
+        for s in steps {
+            match step(&env, body, &mut mat, s, eps) {
+                Ok(b) => body = b,
+                Err(p) => {
+                    problems.push(p);
+                    failed = true;
+                    body = vec![];
+                    break;
+                }
+            }
+        }
+        if failed {
+            continue;
+        }
+        if body.is_empty() {
+            problems.push(Problem::at(*pos, "empty_result", format!("nothing is left of part '{name}'"), "A subtract or intersect took everything away: check the sizes and places of the shapes it uses."));
+            continue;
+        }
+        parts.push((name.clone(), mat, body, *pos));
+    }
+    let _ = seen_part;
+    if parts.is_empty() && problems.is_empty() {
+        problems.push(Problem::at(Pos { line: 1, col: 1 }, "no_parts", "there are no parts".into(), "Add a part, like:\npart base\n  block 40 40 4"));
+    }
+    if problems.is_empty() {
+        Ok(Built { unit: env.unit, parts, eps })
+    } else {
+        Err(problems)
+    }
+}

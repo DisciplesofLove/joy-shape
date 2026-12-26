@@ -1,0 +1,7 @@
+// A vase lofted from a circle through an octagon and back to a circle, with 3 mm walls.
+units mm
+material clay color #b8734a rough 0.7
+
+part vase in clay
+  loft circle 30 z 0 circle 45 z 60 ngon 8 28 z 140 circle 30 z 180
+  hollow 3 open top

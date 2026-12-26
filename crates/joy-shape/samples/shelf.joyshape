@@ -1,0 +1,12 @@
+// A bookshelf: two sides and four boards, 800 wide, 900 tall.
+units mm
+let board = 18
+material oak color oak rough 0.7
+
+part shelf in oak
+  block board 300 900 move -391 0 450
+  block board 300 900 move 391 0 450
+  block 782.2 300 board move 0 0 9
+  block 782.2 300 board move 0 0 300
+  block 782.2 300 board move 0 0 600
+  block 782.2 300 board move 0 0 891

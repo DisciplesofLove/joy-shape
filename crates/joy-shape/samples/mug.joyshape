@@ -1,0 +1,9 @@
+// A mug: a cylinder hollowed with 4 mm walls and an open top, and a handle swept along a path.
+units mm
+detail high
+material glaze color #3f74d6 rough 0.25
+
+part mug in glaze
+  cylinder radius 40 height 90 move 0 0 45
+  hollow 4 open top
+  add sweep circle 5 path (38, 0, 72) (60, 0, 72) (68, 0, 45) (60, 0, 18) (38, 0, 18)

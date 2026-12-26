@@ -1,0 +1,8 @@
+// A hex bolt: hex head (16 across flats), shank and a chamfered tip. (Threads come in a later version.)
+units mm
+material zinc color #c0c4c8 metal 0.9 rough 0.4
+
+part bolt in zinc
+  prism (9.238, 0) (4.619, 8) (-4.619, 8) (-9.238, 0) (-4.619, -8) (4.619, -8) height 6.4 move 0 0 3.2
+  add cylinder radius 5 height 39.4 move 0 0 25.7
+  add cone radius 5 top 4 height 1.1 move 0 0 45.85

@@ -1,0 +1,12 @@
+// A table lamp: a turned base, a stem and a hollow conical shade.
+units mm
+material white color white rough 0.5
+material linen color #f2ebd9 rough 0.9
+
+part base in white
+  revolve (0, 0) (70, 0) (70, 8) (20, 14) (12, 30) (0, 30) sides 64
+part stem in white
+  cylinder radius 6 height 262 move 0 0 160
+part shade in linen
+  cone radius 110 top 55 height 100 sides 64 move 0 0 330
+  subtract cone radius 108 top 53 height 100.2 sides 64 move 0 0 330

@@ -1,0 +1,9 @@
+// A pipe flange: disc, raised hub, bore and a ring of eight bolt holes.
+units mm
+material steel color steel metal 0.9 rough 0.35
+
+part flange in steel
+  cylinder radius 40 height 8
+  add cylinder radius 18 height 24
+  subtract cylinder radius 10 height 30
+  subtract cylinder radius 4 height 12 around 8 radius 28

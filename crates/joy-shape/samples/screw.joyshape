@@ -1,0 +1,7 @@
+// An M10 x 40 hex screw with a real thread (pitch 1.5 picked from the metric table).
+units mm
+material zinc color #c0c4c8 metal 0.9 rough 0.4
+
+part screw in zinc
+  prism (9.238, 0) (4.619, 8) (-4.619, 8) (-9.238, 0) (-4.619, -8) (4.619, -8) height 6.4 move 0 0 3.2
+  add thread diameter 10 length 40.1 chamfer move 0 0 26.35

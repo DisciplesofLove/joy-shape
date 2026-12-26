@@ -1,0 +1,14 @@
+// A hanging sign: a plate with rounded corners, a raised frame and two hanging holes.
+// (Lettering comes with text in a later version.)
+units mm
+material navy color navy rough 0.5
+material brass color brass metal 0.8 rough 0.3
+
+part plate in navy
+  block 300 100 10 round vertical edges 8
+  subtract cylinder radius 4 height 12 at (-130, 30, 0) (130, 30, 0)
+
+part frame in brass
+  block 284 84 3 round vertical edges 6
+  subtract block 270 70 5 round vertical edges 4
+  move 0 0 6

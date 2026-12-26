@@ -1,0 +1,29 @@
+[package]
+name = "joy-shape"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "Apache-2.0"
+repository = "https://github.com/DisciplesofLove/joy-shape"
+readme = "../../README.md"
+description = "Joy Shape: a 3D modelling engine for agents. A small plain-words language of named parts becomes watertight solids (our own BSP booleans), checked, previewed as a PNG and written as .glb or .stl"
+keywords = ["3d", "cad", "csg", "gltf", "stl"]
+categories = ["graphics", "command-line-utilities"]
+include = ["src/**", "samples/**", "fonts/**", "tests/**", "Cargo.toml"]
+
+[lib]
+name = "joy_shape"
+
+[[bin]]
+name = "joy-shape"
+path = "src/bin/joy-shape.rs"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+png = "0.17"
+ttf-parser = "0.25"
+
+[dev-dependencies]
+tempfile = "3"

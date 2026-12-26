@@ -1,0 +1,10 @@
+// A desk nameplate: a rounded plate with raised 3D letters.
+units mm
+material slate color #1d1d1f rough 0.6
+material gold color gold metal 0.9 rough 0.25
+
+part plate in slate
+  block 140 40 6 round vertical edges 4
+
+part letters in gold
+  text "Joy Create" size 20 height 2 move 0 -7 4
