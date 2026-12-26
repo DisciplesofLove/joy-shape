@@ -191,8 +191,32 @@ the flat merge.
   * `detail light|normal|heavy` from outside the file (CLI and `shape_export`);
   * `thread ... chamfer`.
 
-* **Still to do:** rounding any edge, and picking faces and edges in plain
-  words ("the top face", "the front edges").
+* **Picking and rounding (0.2, branch claude/pick-and-round):**
+  * `round EDGES R` and `chamfer EDGES C` work on any edge of the body
+    so far.
+  * EDGES is plain words: `all edges`, `the vertical edges`,
+    `the horizontal edges`, `the top edges`, `the edges of the front face`,
+    or `the top front edge` (the edge between two faces).
+  * Faces are flat regions of the welded solid. "Top" means the outermost
+    faces facing that way, and the front faces -y, like the preview's F view.
+  * An edge is where two flat faces meet at more than 25°. So a cylinder's
+    side facets are not edges, but its rims are.
+  * Each edge gets a cutter: the corner region outside a circle that touches
+    both faces.
+  * Refusals:
+    * inside corners stay sharp, and if all the picked edges are inside
+      corners, that is a problem;
+    * a size that needs half a face or more is refused and gives the largest
+      size that would fit;
+    * words that don't name edges give a problem with the line and a hint.
+  * Limits:
+    * corners where three rounded edges meet are pinched, not spherical;
+    * a curved rim (made of many short edges) gets one cutter per edge, so
+      it is closed but heavy: a mug's lip goes from 768 to about 7,700
+      triangles. Joining a rim's cutters into one mitred sweep is the next
+      step.
+* **Still to do:** rounding inside corners, and picking holes ("the holes")
+  and curved faces.
 * **v3:** `.3mf` (colours and units for printers) and `.step` export, print
   checks (thin walls, overhangs, a flat base, fits for a chosen printer,
   maybe with parry3d), a Joy Space card that shows a shape, and marketplace

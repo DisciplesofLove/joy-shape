@@ -99,7 +99,7 @@ struct T {
 
 /// Words with a meaning of their own; they can't name a value.
 pub const WORDS: &[&str] = &[
-    "units", "let", "material", "part", "in", "add", "subtract", "intersect", "move", "turn", "scale", "mirror", "copy", "color", "colour", "metal", "rough", "glow", "block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "radius", "diameter", "height", "width", "depth", "top", "bottom", "sides", "detail", "tube", "at", "around", "grid", "step", "start", "round", "chamfer", "vertical", "all", "edges", "x", "y", "z", "thread", "pitch", "length", "loft", "sweep", "path", "circle", "rect", "ngon", "outline", "text", "size", "font", "left", "right", "hollow", "open",
+    "units", "let", "material", "part", "in", "add", "subtract", "intersect", "move", "turn", "scale", "mirror", "copy", "color", "colour", "metal", "rough", "glow", "block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "radius", "diameter", "height", "width", "depth", "top", "bottom", "sides", "detail", "tube", "at", "around", "grid", "step", "start", "round", "chamfer", "vertical", "all", "edges", "x", "y", "z", "thread", "pitch", "length", "loft", "sweep", "path", "circle", "rect", "ngon", "outline", "text", "size", "font", "left", "right", "hollow", "open", "the", "of", "face", "faces", "edge", "front", "back", "horizontal",
 ];
 
 fn lex_line(text: &str, line: usize) -> Result<Vec<T>, Problem> {
@@ -425,7 +425,7 @@ pub fn parse(src: &str) -> Result<Vec<Line>, Vec<Problem>> {
             if indent > *part_indent {
                 let mut p = P { toks, i: 0 };
                 let Some((verb, pos)) = word(p.peek()) else {
-                    problems.push(Problem::at(p.toks[0].pos, "expected_verb", format!("a part's line starts with a word, not {}", say(&p.toks[0].tok)), "Start with a shape (block, cylinder, cone, sphere, torus, prism, revolve) or add, subtract, intersect, move, turn, scale, mirror, color, material."));
+                    problems.push(Problem::at(p.toks[0].pos, "expected_verb", format!("a part's line starts with a word, not {}", say(&p.toks[0].tok)), "Start with a shape (block, cylinder, cone, sphere, torus, prism, revolve) or add, subtract, intersect, hollow, round, chamfer, move, turn, scale, mirror, color, material."));
                     continue;
                 };
                 p.i = 1;

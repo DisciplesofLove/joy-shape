@@ -1,0 +1,11 @@
+// A small case: every outside edge rounded, the top edges chamfered first,
+// and a slot cut in the front. Shows picking edges in plain words.
+units mm
+material shell color #f2cf4a rough 0.5
+
+part case in shell
+  block 80 50 30 move 0 0 15
+  round the vertical edges 6
+  chamfer the top edges 2
+  round the bottom edges 2
+  subtract block 40 10 8 move 0 -25 15

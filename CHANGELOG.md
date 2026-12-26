@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Picking edges in plain words:** `round` and `chamfer` take edges in plain
+  words, for any edge of the body so far:
+  - `round the vertical edges 6`
+  - `chamfer the top edges 2`
+  - `round all edges 1`
+  - `round the edges of the front face 3`
+  - `round the top front edge 2`
+- Inside corners stay sharp. A size too big for a face is refused with
+  the largest size that fits.
+- **New sample:** `case`. 45 unit tests.
+
 ## 0.1.0 (2026-12-26)
 
 This is the first release as its own repo. Before this, Joy Shape was the

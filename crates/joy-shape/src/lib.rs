@@ -19,6 +19,7 @@ pub mod lang;
 pub mod mesh;
 pub mod preview;
 pub mod more;
+pub mod pick;
 pub mod prims;
 pub mod text;
 
@@ -350,6 +351,9 @@ A PART'S LINES (in order; the first shape makes the body)
   move X Y Z / turn X Y Z (degrees about x, then y, then z) / scale K or scale X Y Z
   mirror x|y|z / mirror copy x|y|z (keeps both halves)
   hollow T [open top|open bottom]  (walls T thick; put it before shapes that must stay solid, like a handle)
+  round EDGES R / chamfer EDGES C  (any edges of the body so far; inside corners stay sharp)
+     EDGES: all edges | the vertical edges | the horizontal edges | the top edges | the edges of the front face
+            | the top front edge (between two faces). Faces: top bottom front back left right (front faces -y).
   color #rrggbb or a name (white black grey steel aluminium brass copper gold oak walnut red orange yellow green blue navy purple pink)
   material NAME
 
