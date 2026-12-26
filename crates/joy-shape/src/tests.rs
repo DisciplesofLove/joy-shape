@@ -14,6 +14,7 @@ fn sample(name: &str) -> &'static str {
         "mug" => include_str!("../samples/mug.joyshape"),
         "vase" => include_str!("../samples/vase.joyshape"),
         "nameplate" => include_str!("../samples/nameplate.joyshape"),
+        "case" => include_str!("../samples/case.joyshape"),
         _ => unreachable!(),
     }
 }
@@ -182,6 +183,72 @@ fn v3_saved_joy3d_export() {
     let side: serde_json::Value = serde_json::from_slice(&std::fs::read(p.with_extension("json")).unwrap()).unwrap();
     assert_eq!(side["add"]["file"], "vase-joy3d.glb");
     assert!(side["triangles"].as_u64().unwrap() > 100);
+}
+
+#[test]
+fn pick_and_round_case() {
+    let m = made("case");
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.check.pieces == 1, "{:?}", p.check);
+    assert!(close(p.check.size[0], 80.0, 1e-6) && close(p.check.size[2], 30.0, 1e-6), "{:?}", p.check.size);
+}
+
+#[test]
+fn round_matches_the_block_round() {
+    // Rounding a block's vertical edges afterwards gives the same solid as the block option.
+    let old = make("detail high\npart a\n  block 40 30 20 round vertical edges 4\n", true).unwrap();
+    let new = make("detail high\npart a\n  block 40 30 20\n  round the vertical edges 4\n", true).unwrap();
+    let (o, n) = (&old.parts[0].check, &new.parts[0].check);
+    assert!(n.watertight, "{n:?}");
+    assert!(close(n.volume, o.volume, 0.003), "{} vs {}", n.volume, o.volume);
+    let exact = 40.0 * 30.0 * 20.0 - 4.0 * (16.0 - std::f64::consts::PI * 4.0) * 20.0;
+    assert!(close(n.volume, exact, 0.003), "{} vs {exact}", n.volume);
+}
+
+#[test]
+fn picking_words() {
+    use pick::{parse, Pick};
+    assert_eq!(parse(&["all", "edges"]).unwrap(), Pick::All);
+    assert_eq!(parse(&["the", "vertical", "edges"]).unwrap(), Pick::Vertical);
+    assert_eq!(parse(&["the", "edges", "of", "the", "top", "face"]).unwrap(), Pick::Of(vec!["top"]));
+    assert_eq!(parse(&["the", "top", "front", "edge"]).unwrap(), Pick::Of(vec!["top", "front"]));
+    assert!(parse(&["the", "wobbly", "edges"]).is_err());
+    let s = pick::read(&prims::block([20.0, 20.0, 20.0]), 1e-6).unwrap();
+    assert_eq!(s.faces.len(), 6);
+    assert_eq!(s.edges.len(), 12);
+    assert_eq!(pick::select(&s, &Pick::Of(vec!["top"])).len(), 4);
+    assert_eq!(pick::select(&s, &Pick::Of(vec!["top", "front"])).len(), 1);
+    assert_eq!(pick::select(&s, &Pick::Vertical).len(), 4);
+    // A cylinder's side facets aren't edges; its two rims are.
+    let c = pick::read(&prims::cylinder(10.0, 10.0, 20.0, 48), 1e-6).unwrap();
+    assert_eq!(pick::select(&c, &Pick::All).len(), 96);
+    assert_eq!(pick::select(&c, &Pick::Of(vec!["top"])).len(), 48);
+}
+
+#[test]
+fn round_everything_and_refusals() {
+    let m = make("part a\n  block 30 20 10\n  round all edges 2\n", true).unwrap();
+    let c = &m.parts[0].check;
+    assert!(c.watertight && c.pieces == 1, "{c:?}");
+    assert!(c.volume < 6000.0 && c.volume > 5500.0, "{}", c.volume);
+    let rim = make("part a\n  cylinder radius 20 height 10\n  round the top edges 2\n", true).unwrap();
+    assert!(rim.parts[0].check.watertight, "{:?}", rim.parts[0].check);
+    let bad = |src: &str, code: &str, words: &str| {
+        let e = make(src, true).err().unwrap_or_else(|| panic!("{src} should fail"));
+        assert!(e.iter().any(|p| p.code == code && p.message.contains(words)), "{src}: {e:?}");
+    };
+    bad("part a\n  block 10\n  round all edges 5\n", "edges", "too big");
+    bad("part a\n  block 10\n  round the wobbly edges 1\n", "edges", "doesn't name");
+    bad("part a\n  block 10\n  round the top edges\n", "edge_amount", "one size");
+    // An L block: one of its vertical edges is an inside corner, which stays sharp.
+    let l = make("part a\n  block 20 20 10\n  subtract block 10 10 12 move 5 5 0\n", true).unwrap();
+    let polys: Vec<csg::Poly> = l.parts[0].mesh.tri.iter().filter_map(|t| csg::Poly::new(t.map(|i| l.parts[0].mesh.pos[i as usize]).to_vec())).collect();
+    let s = pick::read(&polys, 1e-6).unwrap();
+    let v = pick::select(&s, &pick::Pick::Vertical);
+    assert_eq!(v.len(), 6);
+    assert_eq!(v.iter().filter(|&&i| !s.edges[i].convex).count(), 1);
+    let r = make("part a\n  block 20 20 10\n  subtract block 10 10 12 move 5 5 0\n  round the vertical edges 1\n", true).unwrap();
+    assert!(r.parts[0].check.watertight);
 }
 
 #[test]

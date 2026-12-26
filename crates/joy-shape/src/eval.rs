@@ -3,7 +3,7 @@
 use crate::csg::{self, Poly};
 use crate::geom::{Xf, V3};
 use crate::lang::{Expr, Item, Line, Pos, Step, Unit};
-use crate::{more, prims, text, Material, Problem};
+use crate::{more, pick, prims, text, Material, Problem};
 use std::collections::HashMap;
 
 /// Most copies one shape line may make (around, grid, at together).
@@ -606,6 +606,29 @@ fn step(env: &Env, body: Vec<Poly>, mat: &mut Material, s: &Step, eps: f64) -> R
             let open = if has("top") { more::Open::Top } else if has("bottom") { more::Open::Bottom } else { more::Open::Closed };
             more::hollow(body, t, open, eps * 10.0).map_err(|m| Problem::at(pos, "hollow", m, "Use thinner walls, or a bigger part."))
         }
+        "round" | "chamfer" => {
+            // A bare name with no value (like "wobbly") is a wrong edge word, not a missing number.
+            let loose = |i: &Item| matches!(i, Item::Value(Expr::Var(n, _), _) if !env.vars.contains_key(n));
+            let words: Vec<&str> = s.items.iter().filter_map(|i| match i {
+                Item::Word(w, _) => Some(w.as_str()),
+                Item::Value(Expr::Var(n, _), _) if loose(i) => Some(n.as_str()),
+                _ => None,
+            }).collect();
+            let example = format!("{verb} the top edges 2, {verb} all edges 1, or {verb} the edges of the front face 3");
+            pick::parse(&words).map_err(|m| Problem::at(pos, "edges", m, &example))?;
+            let nums = Runs::nums(env, &s.items.iter().filter(|i| matches!(i, Item::Value(..)) && !loose(i)).collect::<Vec<_>>())?;
+            let [size] = nums.as_slice() else {
+                return Err(Problem::at(pos, "edge_amount", format!("{verb} needs one size after the edges"), &example));
+            };
+            let size = positive(*size, verb, pos)?;
+            if body.is_empty() {
+                return Err(Problem::at(pos, "nothing_yet", format!("nothing to {verb} yet"), "Put it after the shapes whose edges it should change."));
+            }
+            let which = pick::parse(&words).map_err(|m| Problem::at(pos, "edges", m, &example))?;
+            let kind = if verb == "round" { pick::Kind::Round } else { pick::Kind::Chamfer };
+            let arc = (env.sides_for(size) / 4).max(6);
+            pick::round(body, &which, size, kind, arc, eps).map(|(b, _)| b).map_err(|m| Problem::at(pos, "edges", m, "Pick other edges, or use a smaller size."))
+        }
         "mirror" => {
             let copy = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "copy"));
             let axis = s.items.iter().find_map(|i| match i {
@@ -634,7 +657,7 @@ fn step(env: &Env, body: Vec<Poly>, mat: &mut Material, s: &Step, eps: f64) -> R
             }
             _ => Err(Problem::at(pos, "material_name", "material needs a name here".into(), "Write material steel (made by a material line at the top).")),
         },
-        _ => Err(Problem::at(pos, "unknown_step", format!("'{verb}' is not something a part can do"), "A part's lines are a shape (block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep, text), add, subtract, intersect, hollow, move, turn, scale, mirror, color or material.")),
+        _ => Err(Problem::at(pos, "unknown_step", format!("'{verb}' is not something a part can do"), "A part's lines are a shape (block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep, text), add, subtract, intersect, hollow, round, chamfer, move, turn, scale, mirror, color or material.")),
     }
 }
 
