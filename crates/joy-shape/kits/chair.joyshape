@@ -1,0 +1,15 @@
+// kit: chair
+// about: a chair with a seat, four legs and a back
+// words: chair seat stool
+units mm
+let wide = 450        // knob 300..700 how wide the seat is
+let deep = 450        // knob 300..700 how deep the seat is
+let seat = 450        // knob 250..800 how high the seat is
+let backrest = 400       // knob 0..900 how tall the back is above the seat (0 for a stool)
+let leg = 40          // knob 20..90 how thick the legs are
+material wood color oak rough 0.7
+
+part chair in wood
+  block wide deep 30 move 0 0 (seat - 15)
+  add block leg leg (seat - 29) move 0 0 ((seat - 29)/2) at ((wide/2 - leg/2), (deep/2 - leg/2), 0) ((leg/2 - wide/2), (deep/2 - leg/2), 0) ((wide/2 - leg/2), (leg/2 - deep/2), 0) ((leg/2 - wide/2), (leg/2 - deep/2), 0)
+  add block wide 25 (backrest + 1) move 0 ((deep/2 - 12.5)) ((seat + backrest/2 - 0.5))

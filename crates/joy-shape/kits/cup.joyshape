@@ -1,0 +1,12 @@
+// kit: cup
+// about: a cup or mug with a handle
+// words: cup mug tea coffee
+units mm
+let wide = 80         // knob 40..200 how wide
+let tall = 95         // knob 60..250 how tall
+material glaze color white rough 0.3
+
+part cup in glaze
+  cylinder radius (wide/2) height tall move 0 0 (tall/2)
+  hollow (wide*0.05) open top
+  add sweep circle (tall*0.05) path ((wide*0.45), 0, (tall*0.78)) ((wide/2 + tall*0.25), 0, (tall*0.78)) ((wide/2 + tall*0.35), 0, (tall*0.5)) ((wide/2 + tall*0.25), 0, (tall*0.22)) ((wide*0.45), 0, (tall*0.22))
