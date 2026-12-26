@@ -1,0 +1,18 @@
+// kit: sign
+// about: a sign: a board with raised words on it
+// words: sign signboard nameplate plaque label board
+units mm
+let wide = 600        // knob 100..4000 how wide the board is
+let tall = 200        // knob 50..1500 how tall the board is
+let letter = 80       // knob 10..600 how tall the letters are
+let thick = 20        // knob 5..60 how thick the board is
+// text words "WELCOME"
+material board color navy rough 0.6
+material letters color gold metal 0.8 rough 0.3
+
+part board in board
+  block wide thick tall move 0 0 (tall/2)
+  round the edges of the front face (thick/4)
+
+part words in letters
+  text "WELCOME" size letter height (thick/2) turn 90 0 0 move 0 ((0 - thick/2 - thick/4 + 0.5)) ((tall/2 - letter*0.35))

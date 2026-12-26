@@ -1,0 +1,15 @@
+// kit: table
+// about: a table with a top and four square legs
+// words: table desk dining
+units mm
+let wide = 1200       // knob 400..3000 how wide
+let deep = 700        // knob 300..1500 how deep, front to back
+let tall = 750        // knob 300..1200 how tall
+let slab = 30         // knob 15..80 how thick the top is
+let leg = 60          // knob 30..150 how thick the legs are
+material wood color oak rough 0.7
+
+part table in wood
+  block wide deep slab move 0 0 (tall - slab/2)
+  round the vertical edges (slab/2)
+  add block leg leg (tall - slab + 1) move 0 0 ((tall - slab + 1)/2) at ((wide/2 - leg), (deep/2 - leg), 0) ((leg - wide/2), (deep/2 - leg), 0) ((wide/2 - leg), (leg - deep/2), 0) ((leg - wide/2), (leg - deep/2), 0)

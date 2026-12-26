@@ -9,7 +9,7 @@ readme = "../../README.md"
 description = "Joy Shape: a 3D modelling engine for agents. A small plain-words language of named parts becomes watertight solids (our own BSP booleans), checked, previewed as a PNG and written as .glb or .stl"
 keywords = ["3d", "cad", "csg", "gltf", "stl"]
 categories = ["graphics", "command-line-utilities"]
-include = ["src/**", "samples/**", "fonts/**", "tests/**", "Cargo.toml"]
+include = ["src/**", "samples/**", "kits/**", "fonts/**", "tests/**", "Cargo.toml"]
 
 [lib]
 name = "joy_shape"

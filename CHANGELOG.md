@@ -11,7 +11,18 @@
   - `round the top front edge 2`
 - Inside corners stay sharp. A size too big for a face is refused with
   the largest size that fits.
-- **New sample:** `case`. 45 unit tests.
+- **New sample:** `case`.
+- **Kits** (`joy_shape::kits`, files in `crates/joy-shape/kits/`): twelve
+  ready-made objects with named knobs (table, chair, bookcase, sign, frame,
+  counter, plinth, door frame, lamp, planter, crate, cup). `kits::fill`
+  sets knobs inside their ranges and gives plain Joy Shape text. Every kit
+  passes the strict check at six knob settings. Previews: `docs/kits/`.
+- **3D text fix:** some letters (Inter's M, and C at some sizes) weren't
+  closed solids. Overlapping outlines are now joined, nearly straight runs
+  are simplified, and a letter that doesn't close is retried with its
+  curves cut a little differently. Every capital and digit is tested in
+  both fonts at every curve setting.
+- 49 unit tests.
 
 ## 0.1.0 (2026-12-26)
 

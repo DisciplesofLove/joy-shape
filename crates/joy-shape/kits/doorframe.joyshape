@@ -1,0 +1,14 @@
+// kit: doorframe
+// about: a door frame: two posts and a head, standing on the floor
+// words: door doorway doorframe arch gate entrance
+units mm
+let wide = 900        // knob 500..3000 how wide the opening is
+let tall = 2100       // knob 1500..3500 how tall the opening is
+let post = 90         // knob 40..300 how wide the posts are
+let deep = 140        // knob 60..400 how deep the frame is
+material wood color oak rough 0.7
+
+part doorframe in wood
+  block post deep (tall + post) move ((wide/2 + post/2)) 0 ((tall + post)/2)
+  add block post deep (tall + post) move ((0 - wide/2 - post/2)) 0 ((tall + post)/2)
+  add block (wide + 2) deep post move 0 0 ((tall + post/2))

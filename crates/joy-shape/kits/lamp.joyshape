@@ -1,0 +1,16 @@
+// kit: lamp
+// about: a lamp with a round base, a stem and a shade
+// words: lamp light floor-lamp
+units mm
+let tall = 600        // knob 400..2000 how tall
+let shade = 300       // knob 100..600 how wide the shade is at the bottom
+material base color black metal 0.6 rough 0.4
+material shade color white rough 0.9 glow 0.6
+
+part base in base
+  cylinder radius (shade*0.4) height 20 move 0 0 10
+  add cylinder radius 10 height (tall - shade*0.5) move 0 0 ((tall - shade*0.5)/2 + 10)
+
+part shade in shade
+  cone radius (shade/2) top (shade*0.3) height (shade*0.6) move 0 0 ((tall - shade*0.3))
+  hollow 3 open top
