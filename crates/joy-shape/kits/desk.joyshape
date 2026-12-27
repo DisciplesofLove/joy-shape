@@ -1,0 +1,13 @@
+// kit: desk
+// about: a desk with a top and a set of drawers on each side
+// words: desk writing-desk workdesk
+units mm
+let wide = 1400       // knob 900..2400 how wide
+let deep = 700        // knob 500..900 how deep
+let tall = 750        // knob 650..800 how tall
+material wood color oak rough 0.6
+
+part desk in wood
+  block wide deep 30 move 0 0 (tall - 15)
+  add block 400 (deep - 40) (tall - 29) move 0 0 ((tall - 29)/2) at ((wide/2 - 220), 0, 0) ((220 - wide/2), 0, 0)
+  subtract block 380 10 6 move 0 (20 - deep/2) 0 at ((wide/2 - 220), 0, (tall*0.3)) ((wide/2 - 220), 0, (tall*0.6)) ((220 - wide/2), 0, (tall*0.3)) ((220 - wide/2), 0, (tall*0.6))

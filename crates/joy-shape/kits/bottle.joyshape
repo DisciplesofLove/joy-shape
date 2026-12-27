@@ -1,0 +1,14 @@
+// kit: bottle
+// about: a bottle with a neck and a cap
+// words: bottle wine-bottle water-bottle flask
+units mm
+let tall = 300        // knob 120..500 how tall
+let wide = 80         // knob 40..140 how wide
+material glass color #2f6b3a rough 0.1
+material cap color gold metal 0.8 rough 0.3
+
+part bottle in glass
+  revolve (0, 0) ((wide/2), 0) ((wide/2), (tall*0.6)) ((wide*0.18), (tall*0.78)) ((wide*0.18), (tall*0.95)) (0, (tall*0.95))
+
+part cap in cap
+  cylinder radius (wide*0.2) height (tall*0.06) move 0 0 (tall*0.95 + tall*0.02)

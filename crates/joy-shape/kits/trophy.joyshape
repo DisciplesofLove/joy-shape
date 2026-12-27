@@ -1,0 +1,18 @@
+// kit: trophy
+// about: a trophy cup on a stem and base
+// words: trophy award prize goblet
+units mm
+let tall = 300        // knob 120..900 how tall
+material base color walnut rough 0.6
+material gold color gold metal 0.9 rough 0.25
+
+part base in base
+  block (tall*0.4) (tall*0.4) (tall*0.15) move 0 0 (tall*0.075)
+
+part cup in gold
+  cylinder radius (tall*0.04) height (tall*0.36) move 0 0 (tall*0.15 + tall*0.18 - 1)
+  add revolve (0, (tall*0.5)) ((tall*0.08), (tall*0.5)) ((tall*0.2), (tall*0.75)) ((tall*0.22), tall) ((tall*0.2), tall) ((tall*0.18), (tall*0.77)) (0, (tall*0.6))
+
+part handles in gold
+  torus radius (tall*0.08) tube (tall*0.02) turn 90 0 0 move (tall*0.255) 0 (tall*0.8)
+  add torus radius (tall*0.08) tube (tall*0.02) turn 90 0 0 move (0 - tall*0.255) 0 (tall*0.8)

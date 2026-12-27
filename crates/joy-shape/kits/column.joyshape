@@ -1,0 +1,12 @@
+// kit: column
+// about: a column or pillar with a square base and top
+// words: column pillar pedestal-column post
+units mm
+let tall = 2500       // knob 600..6000 how tall
+let wide = 400        // knob 150..900 how wide the base is
+material stone color #e6e1d6 rough 0.8
+
+part column in stone
+  block wide wide (wide*0.25) move 0 0 (wide*0.125)
+  add cylinder radius (wide*0.35) height (tall - wide*0.5 + 2) move 0 0 (tall/2)
+  add block wide wide (wide*0.25) move 0 0 (tall - wide*0.125)

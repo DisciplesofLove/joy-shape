@@ -1,0 +1,10 @@
+// kit: vase
+// about: a vase with a round belly and an open neck
+// words: vase urn amphora
+units mm
+let tall = 350        // knob 120..1000 how tall
+let wide = 200        // knob 80..500 how wide the belly is
+material glaze color #3c6e9e rough 0.25
+
+part vase in glaze
+  revolve (0, 0) ((wide*0.3), 0) ((wide/2), (tall*0.35)) ((wide*0.22), (tall*0.8)) ((wide*0.3), tall) ((wide*0.3 - 6), tall) ((wide*0.22 - 6), (tall*0.8)) ((wide/2 - 6), (tall*0.35)) ((wide*0.3 - 6), 6) (0, 6)

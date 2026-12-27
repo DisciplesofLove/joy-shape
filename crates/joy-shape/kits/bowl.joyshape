@@ -1,0 +1,10 @@
+// kit: bowl
+// about: a round bowl
+// words: bowl basin dish
+units mm
+let wide = 180        // knob 60..600 how wide across the top
+let tall = 80         // knob 30..300 how tall
+material glaze color white rough 0.3
+
+part bowl in glaze
+  revolve (0, 0) ((wide*0.3), 0) ((wide/2), tall) ((wide/2 - wide*0.04), tall) ((wide*0.3 - wide*0.04), (wide*0.04)) (0, (wide*0.04))

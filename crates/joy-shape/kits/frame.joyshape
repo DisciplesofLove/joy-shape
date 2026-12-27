@@ -1,0 +1,17 @@
+// kit: frame
+// about: a picture frame that stands upright
+// words: frame picture photo mirror
+units mm
+let wide = 400        // knob 100..2000 how wide the outside is
+let tall = 500        // knob 100..2000 how tall the outside is
+let rim = 40          // knob 10..45 how wide the frame strip is
+let thick = 25        // knob 10..80 how thick the frame is
+material wood color walnut rough 0.6
+material picture color white rough 0.9
+
+part frame in wood
+  block wide thick tall move 0 0 (tall/2)
+  subtract block (wide - rim*2) (thick + 2) (tall - rim*2) move 0 0 (tall/2)
+
+part picture in picture
+  block (wide - rim*2 + 2) 4 (tall - rim*2 + 2) move 0 0 (tall/2)

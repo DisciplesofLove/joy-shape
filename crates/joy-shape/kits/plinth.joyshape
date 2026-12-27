@@ -1,0 +1,12 @@
+// kit: plinth
+// about: a plinth or display stand with a base and a cap
+// words: plinth stand pedestal display podium
+units mm
+let wide = 400        // knob 150..1500 how wide
+let tall = 1000       // knob 200..2000 how tall
+material stone color white rough 0.8
+
+part plinth in stone
+  block (wide*0.8) (wide*0.8) tall move 0 0 (tall/2)
+  add block wide wide (tall*0.08) move 0 0 (tall*0.04) chamfer edges (tall*0.01)
+  add block wide wide (tall*0.06) move 0 0 (tall - tall*0.03) chamfer edges (tall*0.01)

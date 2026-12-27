@@ -1,0 +1,13 @@
+// kit: signpost
+// about: a signpost: a post with a pointing board on top
+// words: signpost sign-post fingerpost waymarker
+units mm
+let tall = 2200       // knob 1200..3500 how tall
+let wide = 700        // knob 300..1500 how long the board is
+material wood color #9c7a4f rough 0.8
+
+part post in wood
+  block 90 90 tall move 0 0 (tall/2)
+
+part board in wood
+  prism (0, 0) ((wide - 120), 0) (wide, 100) ((wide - 120), 200) (0, 200) height 30 turn 90 0 0 move (0 - 60) 0 (tall - 260)

@@ -1,0 +1,19 @@
+// kit: clock
+// about: a mantel clock: a wooden case with a round face and two hands
+// words: clock mantel-clock timepiece
+units mm
+let wide = 300        // knob 150..800 how wide
+let tall = 360        // knob 180..1000 how tall
+material wood color walnut rough 0.6
+material dial color white rough 0.4
+material pointer color black rough 0.5
+
+part case in wood
+  block wide (wide*0.45) tall move 0 0 (tall/2)
+
+part dial in dial
+  cylinder radius (wide*0.36) height 12 turn 90 0 0 move 0 (0 - wide*0.225 - 5) (tall*0.6)
+
+part hands in pointer
+  block (wide*0.03) 6 (wide*0.25) move 0 (0 - wide*0.225 - 13) (tall*0.6 + wide*0.11)
+  add block (wide*0.2) 6 (wide*0.03) move (wide*0.09) (0 - wide*0.225 - 13) (tall*0.6)

@@ -1,0 +1,15 @@
+// kit: window
+// about: a window: a frame with four panes of glass
+// words: window windowpane
+units mm
+let wide = 1000       // knob 400..2400 how wide
+let tall = 1200       // knob 400..2400 how tall
+material frame color white rough 0.5
+material glass color #bfe3f5 rough 0.05
+
+part frame in frame
+  block wide 80 tall move 0 0 (tall/2)
+  subtract block ((wide - 140)/2) 100 ((tall - 140)/2) at ((wide - 140)/4 + 10, 0, (tall/2 + (tall - 140)/4 + 10)) ((0 - (wide - 140)/4 - 10), 0, (tall/2 + (tall - 140)/4 + 10)) ((wide - 140)/4 + 10, 0, (tall/2 - (tall - 140)/4 - 10)) ((0 - (wide - 140)/4 - 10), 0, (tall/2 - (tall - 140)/4 - 10))
+
+part glass in glass
+  block (wide - 60) 12 (tall - 60) move 0 0 (tall/2)

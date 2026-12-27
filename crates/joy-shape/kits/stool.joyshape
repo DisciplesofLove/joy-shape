@@ -1,0 +1,17 @@
+// kit: stool
+// about: a round stool on three legs
+// words: stool bar-stool barstool
+units mm
+let tall = 650        // knob 400..900 how tall
+let wide = 360        // knob 280..480 how wide the seat is
+material wood color oak rough 0.6
+material iron color black metal 0.7 rough 0.4
+
+part seat in wood
+  cylinder radius (wide/2) height 40 move 0 0 (tall - 20)
+
+part legs in iron
+  cylinder radius 14 height (tall - 39) move 0 0 ((tall - 39)/2) around 3 radius (wide*0.32)
+
+part ring in iron
+  torus radius (wide*0.32) tube 8 move 0 0 (tall*0.35)

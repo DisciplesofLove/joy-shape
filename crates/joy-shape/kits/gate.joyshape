@@ -1,0 +1,12 @@
+// kit: gate
+// about: a garden gate: a frame with upright bars
+// words: gate garden-gate
+units mm
+let wide = 1000       // knob 600..3000 how wide
+let tall = 1200       // knob 600..2200 how tall
+material iron color black metal 0.6 rough 0.5
+
+part gate in iron
+  block wide 40 tall move 0 0 (tall/2)
+  subtract block (wide - 100) 60 (tall - 100) move 0 0 (tall/2)
+  add block 24 30 (tall - 99) move 0 0 (tall/2) grid 5 1 step ((wide - 100)/6) 0

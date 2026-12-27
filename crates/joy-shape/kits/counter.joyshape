@@ -1,0 +1,18 @@
+// kit: counter
+// about: a kitchen or shop counter: a cabinet with an overhanging top
+// words: counter bar kitchen worktop island
+units mm
+let wide = 1800       // knob 400..5000 how wide
+let deep = 600        // knob 300..1200 how deep
+let tall = 900        // knob 600..1200 how tall
+let over = 30         // knob 0..300 how far the top hangs over the front
+material cabinet color white rough 0.5
+material worktop color grey rough 0.3
+
+part cabinet in cabinet
+  block (wide - 20) (deep - over) (tall - 40) move 0 (over/2) ((tall - 40)/2)
+  subtract block (wide) 80 100 move 0 ((0 - deep/2 + over + 30)) 40
+
+part worktop in worktop
+  block wide deep 40 move 0 0 (tall - 20)
+  round the edges of the front face 6

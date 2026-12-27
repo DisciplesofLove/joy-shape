@@ -1,0 +1,12 @@
+// kit: tray
+// about: a flat tray with a low rim
+// words: tray platter serving-tray
+units mm
+let wide = 450        // knob 150..1000 how wide
+let deep = 320        // knob 100..700 how deep
+let tall = 40         // knob 15..100 how tall the rim is
+material wood color walnut rough 0.6
+
+part tray in wood
+  block wide deep tall move 0 0 (tall/2)
+  subtract block (wide - 24) (deep - 24) tall move 0 0 (tall/2 + 8)

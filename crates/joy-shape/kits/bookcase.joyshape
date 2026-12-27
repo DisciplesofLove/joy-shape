@@ -1,0 +1,16 @@
+// kit: bookcase
+// about: a bookcase or shelf unit with sides and evenly spaced shelves
+// words: bookcase bookshelf shelf shelves shelving
+units mm
+let wide = 800        // knob 300..3000 how wide
+let deep = 300        // knob 150..600 how deep
+let tall = 1800       // knob 300..2600 how tall
+let shelves = 5       // knob 2..12 how many shelves, counting the bottom and top
+let board = 18        // knob 12..40 how thick the boards are
+material wood color oak rough 0.7
+
+part bookcase in wood
+  block board tall deep move ((wide/2 - board/2)) (tall/2) 0
+  add block board tall deep move ((board/2 - wide/2)) (tall/2) 0
+  add block (wide - board*2 + 2) board deep move 0 (tall/2) 0 grid 1 shelves step 0 ((tall - board)/(shelves - 1))
+  turn 90 0 0

@@ -1,0 +1,15 @@
+// kit: planter
+// about: a tapered plant pot with soil
+// words: planter pot plant flowerpot tub
+units mm
+let wide = 400        // knob 100..1500 how wide the top is
+let tall = 400        // knob 100..1500 how tall
+material clay color #b5643c rough 0.9
+material soil color #4a3426 rough 1
+
+part pot in clay
+  cone radius (wide*0.38) top (wide/2) height tall move 0 0 (tall/2)
+  hollow (wide*0.04) open top
+
+part soil in soil
+  cone radius (wide*0.38 - wide*0.04 + (wide*0.12)*0.85) top (wide/2 - wide*0.045) height (tall*0.1) move 0 0 (tall*0.8)

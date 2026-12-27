@@ -1,0 +1,16 @@
+// kit: sofa
+// about: a sofa with a seat, a back and two arms
+// words: sofa couch settee loveseat
+units mm
+let wide = 2000       // knob 1200..3200 how wide
+let deep = 900        // knob 700..1100 how deep
+let tall = 850        // knob 650..1100 how tall the back is
+let seat = 430        // knob 350..520 how high the seat is
+material fabric color #5a6b8c rough 0.95
+
+part sofa in fabric
+  block wide deep (seat - 60) move 0 0 ((seat - 60)/2)
+  add block (wide - 300) (deep - 200) 61 move 0 (0 - 100) (seat - 30)
+  add block wide 200 (tall - 1) move 0 (deep/2 - 100) ((tall - 1)/2)
+  add block 150 deep (seat + 150) move 0 0 ((seat + 150)/2) at ((wide/2 - 75), 0, 0) ((75 - wide/2), 0, 0)
+  round all edges 20

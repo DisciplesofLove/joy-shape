@@ -15,6 +15,7 @@ pub mod eval;
 pub mod export;
 pub mod flat;
 pub mod geom;
+pub mod kits;
 pub mod lang;
 pub mod mesh;
 pub mod preview;
