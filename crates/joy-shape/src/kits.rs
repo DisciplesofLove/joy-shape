@@ -143,7 +143,8 @@ pub fn fill(kit: &Kit, knobs: &[(&str, f64)], text: Option<&str>) -> Result<(Str
             return Err(format!("{name} needs a number"));
         }
         let used = asked.clamp(k.min, k.max);
-        let used = if k.name == "shelves" { used.round() } else { used };
+        // Counts are whole numbers.
+        let used = if matches!(k.name.as_str(), "shelves" | "posts") { used.round() } else { used };
         values.iter_mut().find(|(n, _)| n == name).unwrap().1 = used;
         sets.push(Set { knob: name.to_string(), asked: *asked, used });
     }
