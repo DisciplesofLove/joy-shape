@@ -1,0 +1,13 @@
+// kit: fence
+// about: a section of fence: posts and two rails
+// words: fence fencing picket railing
+units mm
+let wide = 2000       // knob 600..4000 how long
+let tall = 1000       // knob 500..2000 how tall
+let posts = 4         // knob 2..12 how many posts
+material wood color #b08a5a rough 0.8
+
+part fence in wood
+  block 80 80 tall move 0 0 (tall/2) grid posts 1 step ((wide - 80)/(posts - 1)) 0
+  add block wide 30 80 move 0 0 (tall*0.25)
+  add block wide 30 80 move 0 0 (tall*0.75)

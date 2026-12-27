@@ -1,0 +1,20 @@
+// kit: house
+// about: a small house: walls, a pitched roof, a door and windows
+// words: house cottage cabin hut home
+units mm
+let wide = 6000       // knob 2500..14000 how wide
+let deep = 5000       // knob 2500..12000 how deep
+let tall = 2700       // knob 2200..6000 how tall the walls are
+let roof = 2000       // knob 600..5000 how tall the roof is
+material walls color #e8dcc8 rough 0.9
+material roof color #9c3b2e rough 0.8
+material wood color walnut rough 0.6
+
+part walls in walls
+  block wide deep tall move 0 0 (tall/2)
+
+part roof in roof
+  prism ((0 - deep/2 - 300), 0) ((deep/2 + 300), 0) (0, roof) height (wide + 400) turn 90 0 90 move 0 0 (tall - 1)
+
+part door in wood
+  block 900 60 2000 move 0 (0 - deep/2 - 10) 1000

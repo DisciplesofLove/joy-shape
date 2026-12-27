@@ -1,6 +1,6 @@
 // kit: table
 // about: a table with a top and four square legs
-// words: table desk dining
+// words: table dining kitchen-table
 units mm
 let wide = 1200       // knob 400..3000 how wide
 let deep = 700        // knob 300..1500 how deep, front to back

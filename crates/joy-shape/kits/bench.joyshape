@@ -1,0 +1,14 @@
+// kit: bench
+// about: a bench: a long seat on two solid legs, with a backrest
+// words: bench park-bench pew
+units mm
+let wide = 1500       // knob 800..3000 how long the seat is
+let deep = 450        // knob 300..700 how deep the seat is
+let seat = 450        // knob 350..600 how high the seat is
+let backrest = 400    // knob 0..700 how tall the backrest is above the seat
+material wood color oak rough 0.7
+
+part seat in wood
+  block wide deep 40 move 0 0 (seat - 20)
+  add block 60 (deep*0.9) (seat - 39) move 0 0 ((seat - 39)/2) at ((wide/2 - wide*0.1), 0, 0) ((wide*0.1 - wide/2), 0, 0)
+  add block wide 40 (backrest + 1) move 0 (deep/2 - 20) (seat + backrest/2 - 0.5)

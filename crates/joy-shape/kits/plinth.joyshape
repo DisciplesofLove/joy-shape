@@ -1,6 +1,6 @@
 // kit: plinth
 // about: a plinth or display stand with a base and a cap
-// words: plinth stand pedestal column display podium
+// words: plinth stand pedestal display podium
 units mm
 let wide = 400        // knob 150..1500 how wide
 let tall = 1000       // knob 200..2000 how tall

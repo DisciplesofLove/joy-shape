@@ -1,6 +1,6 @@
 // kit: chair
 // about: a chair with a seat, four legs and a back
-// words: chair seat stool
+// words: chair seat
 units mm
 let wide = 450        // knob 300..700 how wide the seat is
 let deep = 450        // knob 300..700 how deep the seat is

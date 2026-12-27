@@ -30,6 +30,29 @@ const FILES: &[&str] = &[
     include_str!("../kits/planter.joyshape"),
     include_str!("../kits/crate.joyshape"),
     include_str!("../kits/cup.joyshape"),
+    include_str!("../kits/bench.joyshape"),
+    include_str!("../kits/sofa.joyshape"),
+    include_str!("../kits/bed.joyshape"),
+    include_str!("../kits/desk.joyshape"),
+    include_str!("../kits/stool.joyshape"),
+    include_str!("../kits/cabinet.joyshape"),
+    include_str!("../kits/fence.joyshape"),
+    include_str!("../kits/gate.joyshape"),
+    include_str!("../kits/stairs.joyshape"),
+    include_str!("../kits/arch.joyshape"),
+    include_str!("../kits/column.joyshape"),
+    include_str!("../kits/window.joyshape"),
+    include_str!("../kits/bottle.joyshape"),
+    include_str!("../kits/vase.joyshape"),
+    include_str!("../kits/bowl.joyshape"),
+    include_str!("../kits/tray.joyshape"),
+    include_str!("../kits/clock.joyshape"),
+    include_str!("../kits/signpost.joyshape"),
+    include_str!("../kits/trophy.joyshape"),
+    include_str!("../kits/tree.joyshape"),
+    include_str!("../kits/rock.joyshape"),
+    include_str!("../kits/house.joyshape"),
+    include_str!("../kits/car.joyshape"),
 ];
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -180,7 +203,16 @@ mod tests {
     #[test]
     fn every_kit_reads() {
         let kits = all();
-        assert_eq!(kits.len(), 12);
+        assert_eq!(kits.len(), 35);
+        // Each word names one kit.
+        let mut seen = std::collections::HashMap::new();
+        for k in &kits {
+            for w in k.words.iter().chain(std::iter::once(&k.name)) {
+                if let Some(other) = seen.insert(w.clone(), k.name.clone()) {
+                    assert_eq!(other, k.name, "'{w}' names both {other} and {}", k.name);
+                }
+            }
+        }
         for k in &kits {
             assert!(!k.name.is_empty() && !k.about.is_empty() && !k.words.is_empty(), "{k:?}");
             assert!(!k.knobs.is_empty(), "{} has no knobs", k.name);
@@ -189,7 +221,8 @@ mod tests {
             }
         }
         assert_eq!(find("shelves").unwrap().name, "bookcase");
-        assert_eq!(find("Desk").unwrap().name, "table");
+        assert_eq!(find("Desk").unwrap().name, "desk");
+        assert_eq!(find("couch").unwrap().name, "sofa");
         assert!(find("spaceship").is_none());
     }
 

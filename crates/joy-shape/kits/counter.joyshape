@@ -1,6 +1,6 @@
 // kit: counter
 // about: a kitchen or shop counter: a cabinet with an overhanging top
-// words: counter bar kitchen cabinet worktop island
+// words: counter bar kitchen worktop island
 units mm
 let wide = 1800       // knob 400..5000 how wide
 let deep = 600        // knob 300..1200 how deep

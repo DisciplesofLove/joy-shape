@@ -1,0 +1,20 @@
+// kit: car
+// about: a car: a body, a cabin with windows, and four wheels
+// words: car automobile sedan auto
+units mm
+let long = 4300       // knob 2500..5800 how long
+let wide = 1800       // knob 1400..2100 how wide
+let tall = 1450       // knob 1100..2000 how tall
+material paint color red metal 0.5 rough 0.3
+material glass color #23313d rough 0.1
+material tyre color black rough 0.9
+
+part body in paint
+  block long wide (tall*0.42) move 0 0 (tall*0.21 + tall*0.16)
+  round the vertical edges (wide*0.12)
+
+part cabin in glass
+  block (long*0.5) (wide*0.86) (tall*0.43) move (0 - long*0.05) 0 (tall*0.58 + tall*0.215 - 1)
+
+part wheels in tyre
+  cylinder radius (tall*0.23) height (wide*0.2) turn 90 0 0 at ((long*0.32), (wide*0.42), (tall*0.23)) ((long*0.32), (0 - wide*0.42), (tall*0.23)) ((0 - long*0.32), (wide*0.42), (tall*0.23)) ((0 - long*0.32), (0 - wide*0.42), (tall*0.23))

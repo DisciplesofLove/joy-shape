@@ -17,6 +17,10 @@
   counter, plinth, door frame, lamp, planter, crate, cup). `kits::fill`
   sets knobs inside their ranges and gives plain Joy Shape text. Every kit
   passes the strict check at six knob settings. Previews: `docs/kits/`.
+- **23 more kits, 35 in all:** bench, sofa, bed, desk, stool, cabinet,
+  fence, gate, stairs, arch, column, window, bottle, vase, bowl, tray,
+  clock, signpost, trophy, tree, rock, house and car. Each word now names
+  one kit only (`desk` is its own kit, `stool` no longer means a chair).
 - **3D text fix:** some letters (Inter's M, and C at some sizes) weren't
   closed solids. Overlapping outlines are now joined, nearly straight runs
   are simplified, and a letter that doesn't close is retried with its

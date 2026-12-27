@@ -1,0 +1,11 @@
+// kit: stairs
+// about: a flight of five steps
+// words: stairs steps staircase stair
+units mm
+let wide = 1000       // knob 500..3000 how wide
+let tall = 900        // knob 300..1800 how high the top step is
+let deep = 1250       // knob 500..2500 how far the steps reach, front to back
+material stone color #a9a49a rough 0.9
+
+part stairs in stone
+  prism (0, 0) (0, (tall/5)) ((deep/5), (tall/5)) ((deep/5), (tall*2/5)) ((deep*2/5), (tall*2/5)) ((deep*2/5), (tall*3/5)) ((deep*3/5), (tall*3/5)) ((deep*3/5), (tall*4/5)) ((deep*4/5), (tall*4/5)) ((deep*4/5), tall) (deep, tall) (deep, 0) height wide turn 90 0 90 move 0 (0 - deep/2) 0

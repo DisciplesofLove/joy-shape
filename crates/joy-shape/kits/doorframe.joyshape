@@ -1,6 +1,6 @@
 // kit: doorframe
 // about: a door frame: two posts and a head, standing on the floor
-// words: door doorway doorframe arch gate entrance
+// words: door doorway doorframe entrance
 units mm
 let wide = 900        // knob 500..3000 how wide the opening is
 let tall = 2100       // knob 1500..3500 how tall the opening is

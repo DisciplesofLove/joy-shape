@@ -1,0 +1,17 @@
+// kit: bed
+// about: a bed: a frame, a mattress and a headboard
+// words: bed double-bed single-bed
+units mm
+let wide = 1400       // knob 900..2000 how wide
+let long = 2000       // knob 1900..2300 how long
+let tall = 1000       // knob 600..1400 how tall the headboard is
+material wood color walnut rough 0.7
+material sheet color white rough 0.95
+
+part frame in wood
+  block wide long 300 move 0 0 150
+  add block wide 60 (tall - 1) move 0 (long/2 - 30) ((tall - 1)/2)
+
+part mattress in sheet
+  block (wide - 40) (long - 100) 200 move 0 (0 - 30) 399
+  round the top edges 40

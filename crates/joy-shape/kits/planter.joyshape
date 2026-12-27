@@ -1,6 +1,6 @@
 // kit: planter
 // about: a tapered plant pot with soil
-// words: planter pot plant flowerpot vase tub
+// words: planter pot plant flowerpot tub
 units mm
 let wide = 400        // knob 100..1500 how wide the top is
 let tall = 400        // knob 100..1500 how tall

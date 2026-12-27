@@ -1,0 +1,13 @@
+// kit: arch
+// about: an archway: a block with a round-topped opening
+// words: arch archway
+units mm
+let wide = 2000       // knob 800..3000 how wide
+let tall = 2800       // knob 2000..5000 how tall
+let thick = 400       // knob 150..1000 how thick
+material stone color #c9c0ae rough 0.9
+
+part arch in stone
+  block wide thick tall move 0 0 (tall/2)
+  subtract block (wide*0.6) (thick + 20) (tall - wide*0.3 - wide*0.2) move 0 0 ((tall - wide*0.3 - wide*0.2)/2 - 1)
+  subtract cylinder radius (wide*0.3) height (thick + 20) turn 90 0 0 move 0 0 (tall - wide*0.3 - wide*0.2 - 2)

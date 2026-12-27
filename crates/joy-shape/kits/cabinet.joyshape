@@ -1,0 +1,19 @@
+// kit: cabinet
+// about: a cabinet or cupboard with two doors
+// words: cabinet cupboard wardrobe sideboard dresser
+units mm
+let wide = 900        // knob 400..2000 how wide
+let deep = 450        // knob 300..700 how deep
+let tall = 900        // knob 600..2200 how tall
+material wood color walnut rough 0.6
+material trim color brass metal 0.8 rough 0.3
+
+part cabinet in wood
+  block wide deep (tall - 60) move 0 0 ((tall - 60)/2 + 60)
+  add block (wide - 40) (deep - 40) 61 move 0 0 30.5
+  subtract block 6 10 (tall - 140) move 0 (0 - deep/2) ((tall - 140)/2 + 100)
+
+part handles in trim
+  cylinder radius 8 height 100 move 0 (0 - deep/2 - 10) (tall*0.6) at (-30, 0, 0) (30, 0, 0)
+  add block 76 30 8 move 0 (0 - deep/2 + 4) (tall*0.6 + 42)
+  add block 76 30 8 move 0 (0 - deep/2 + 4) (tall*0.6 - 42)

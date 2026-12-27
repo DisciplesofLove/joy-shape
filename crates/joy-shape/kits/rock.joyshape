@@ -1,0 +1,12 @@
+// kit: rock
+// about: a rock or boulder
+// words: rock boulder stone
+units mm
+let wide = 800        // knob 100..3000 how wide
+let tall = 500        // knob 60..2000 how tall
+material stone color #8d8a83 rough 1
+
+part rock in stone
+  sphere radius 0.5 detail 7
+  scale wide (wide*0.8) tall
+  move 0 0 (tall/2)
