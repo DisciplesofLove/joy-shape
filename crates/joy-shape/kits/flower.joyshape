@@ -1,0 +1,25 @@
+// kit: flower
+// about: a flower: a curved stem, two leaves, a ring of soft petals and a round centre
+// words: flower daisy bloom blossom
+units mm
+let tall = 400        // knob 60..2000 how tall
+let k = tall/400
+material stem color #4c8c3a rough 0.8
+material petals color #f3f0e8 rough 0.7
+material middle color #f0b928 rough 0.8
+
+part stem in stem
+  tube radius 6 to 5 path (0, 0, 0) (12, 0, 150) (0, 0, 340) (0, -10, 360)
+  add ellipsoid 90 14 34 turn 0 -30 0 move 45 0 120 blend 6
+  add ellipsoid 80 14 30 turn 0 30 0 move -40 0 190 blend 6
+  scale k
+
+part petals in petals
+  ellipsoid 70 26 10 move 46 0 0 around 10 radius 0
+  turn 70 0 0
+  move 0 -12 365
+  scale k
+
+part middle in middle
+  ellipsoid 46 46 22 turn 70 0 0 move 0 -16 366
+  scale k

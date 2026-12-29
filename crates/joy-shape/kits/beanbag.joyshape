@@ -1,0 +1,14 @@
+// kit: beanbag
+// about: a slouchy beanbag chair: a wide soft base with a back that rises behind
+// words: beanbag bean-bag bean-bag-chair floor-cushion
+units mm
+let wide = 900        // knob 400..1600 how wide
+let k = wide/900
+material cloth color #3f5f8a rough 0.95
+
+part beanbag in cloth
+  ellipsoid 900 900 420 move 0 0 210
+  add ellipsoid 760 420 650 move 0 220 420 blend 220
+  subtract ellipsoid 520 480 300 move 0 -60 470 blend 120
+  intersect block 2000 2000 1200 move 0 0 600
+  scale k

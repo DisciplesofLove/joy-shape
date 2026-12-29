@@ -1,0 +1,17 @@
+// kit: bush
+// about: a round garden bush: soft clumps of leaves melted together
+// words: bush shrub hedge-bush shrubbery
+units mm
+let wide = 900        // knob 200..4000 how wide
+let k = wide/900
+material leaves color #4a7d34 rough 0.95
+
+part bush in leaves
+  ellipsoid 700 650 480 move 0 0 260
+  add sphere radius 220 move 230 60 300 blend 120
+  add sphere radius 210 move -240 -40 290 blend 120
+  add sphere radius 200 move 30 -230 300 blend 120
+  add sphere radius 190 move -40 240 320 blend 120
+  add sphere radius 180 move 20 10 470 blend 120
+  intersect block 2000 2000 1000 move 0 0 500
+  scale k

@@ -17,6 +17,41 @@ pub struct TriMesh {
     pub tri: Vec<[u32; 3]>,
 }
 
+/// A normal for each corner of each triangle: the face's own normal, or for a
+/// smooth part the area-weighted average of the faces around the point that
+/// bend less than `crease` degrees from it (so sharp edges stay sharp).
+pub fn corner_normals(m: &TriMesh, smooth: bool, crease: f64) -> Vec<[V3; 3]> {
+    use crate::geom::{add, cross, dot, len, norm, sub};
+    let face: Vec<V3> = m.tri.iter().map(|t| cross(sub(m.pos[t[1] as usize], m.pos[t[0] as usize]), sub(m.pos[t[2] as usize], m.pos[t[0] as usize]))).collect();
+    if !smooth {
+        return face.iter().map(|n| [norm(*n); 3]).collect();
+    }
+    let mut around: Vec<Vec<usize>> = vec![vec![]; m.pos.len()];
+    for (f, t) in m.tri.iter().enumerate() {
+        for &v in t {
+            around[v as usize].push(f);
+        }
+    }
+    let cos = crease.to_radians().cos();
+    m.tri
+        .iter()
+        .enumerate()
+        .map(|(f, t)| {
+            let me = norm(face[f]);
+            t.map(|v| {
+                let mut s = [0.0; 3];
+                for &g in &around[v as usize] {
+                    let n = face[g];
+                    if len(n) > 0.0 && dot(norm(n), me) >= cos {
+                        s = add(s, n);
+                    }
+                }
+                if len(s) > 0.0 { norm(s) } else { me }
+            })
+        })
+        .collect()
+}
+
 /// Points within `tol` of each other become one.
 struct Welder {
     cell: f64,

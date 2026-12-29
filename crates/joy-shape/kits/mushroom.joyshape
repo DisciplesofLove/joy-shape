@@ -1,0 +1,25 @@
+// kit: mushroom
+// about: a mushroom: a thick curved stalk under a round domed cap with white spots
+// words: mushroom toadstool fungus
+units mm
+let tall = 200        // knob 30..2000 how tall
+let k = tall/200
+material stalk color #efe6d2 rough 0.9
+material cap color #c8322a rough 0.6
+material spots color #fbf6ec rough 0.8
+
+part stalk in stalk
+  lathe (30, 0) (26, 40) (22, 90) (24, 130)
+  scale k
+
+part cap in cap
+  lathe (0, 115) (70, 112) (78, 125) (60, 165) (0, 190)
+  scale k
+
+part spots in spots
+  sphere radius 9 move 30 -40 175
+  add sphere radius 8 move -45 -20 175
+  add sphere radius 8 move 10 46 176
+  add sphere radius 7 move -20 20 186
+  add sphere radius 7 move 55 15 166
+  scale k

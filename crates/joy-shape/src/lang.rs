@@ -99,7 +99,7 @@ struct T {
 
 /// Words with a meaning of their own; they can't name a value.
 pub const WORDS: &[&str] = &[
-    "units", "let", "material", "part", "in", "add", "subtract", "intersect", "move", "turn", "scale", "mirror", "copy", "color", "colour", "metal", "rough", "glow", "block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "radius", "diameter", "height", "width", "depth", "top", "bottom", "sides", "detail", "tube", "at", "around", "grid", "step", "start", "round", "chamfer", "vertical", "all", "edges", "x", "y", "z", "thread", "pitch", "length", "loft", "sweep", "path", "circle", "rect", "ngon", "outline", "text", "size", "font", "left", "right", "hollow", "open", "the", "of", "face", "faces", "edge", "front", "back", "horizontal",
+    "units", "let", "material", "part", "in", "add", "subtract", "intersect", "move", "turn", "scale", "mirror", "copy", "color", "colour", "metal", "rough", "glow", "block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "radius", "diameter", "height", "width", "depth", "top", "bottom", "sides", "detail", "tube", "at", "around", "grid", "step", "start", "round", "chamfer", "vertical", "all", "edges", "x", "y", "z", "thread", "pitch", "length", "loft", "sweep", "path", "circle", "rect", "ngon", "outline", "text", "size", "font", "left", "right", "hollow", "open", "the", "of", "face", "faces", "edge", "front", "back", "horizontal", "blend", "ellipsoid", "capsule", "lathe", "soften", "bend", "twist", "from", "to",
 ];
 
 fn lex_line(text: &str, line: usize) -> Result<Vec<T>, Problem> {

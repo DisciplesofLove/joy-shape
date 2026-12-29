@@ -1,0 +1,22 @@
+// kit: figure
+// about: a simple standing person figure, like an artist's mannequin: head, body, arms and legs, no face
+// words: person figure mannequin human man woman people
+units mm
+let tall = 1750       // knob 100..2400 how tall
+let k = tall/1750
+material body color #d7b79a rough 0.8
+
+part figure in body
+  ellipsoid 200 200 250 move 0 0 1610
+  add capsule radius 55 from (0, 0, 1480) to (0, 0, 1420) blend 40
+  add ellipsoid 380 220 560 move 0 0 1150 blend 80
+  add ellipsoid 330 210 300 move 0 0 900 blend 120
+  add tube radius 50 to 38 path (195, 0, 1340) (240, -10, 1100) (255, -30, 860) blend 40
+  add tube radius 50 to 38 path (-195, 0, 1340) (-240, -10, 1100) (-255, -30, 860) blend 40
+  add sphere radius 45 move 258 -32 820 blend 15
+  add sphere radius 45 move -258 -32 820 blend 15
+  add tube radius 78 to 50 path (95, 0, 860) (105, 0, 480) (100, 0, 70) blend 60
+  add tube radius 78 to 50 path (-95, 0, 860) (-105, 0, 480) (-100, 0, 70) blend 60
+  add ellipsoid 110 250 70 move 100 -60 35 blend 30
+  add ellipsoid 110 250 70 move -100 -60 35 blend 30
+  scale k

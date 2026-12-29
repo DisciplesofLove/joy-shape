@@ -1,0 +1,11 @@
+// kit: cushion
+// about: a soft square cushion, puffed in the middle with rounded seams
+// words: cushion pillow throw-pillow
+units mm
+let wide = 450        // knob 150..1200 how wide
+let thick = 150       // knob 40..300 how thick in the middle
+material cloth color #b85c50 rough 0.95
+
+part cushion in cloth
+  ellipsoid (wide*0.9) (wide*0.9) thick move 0 0 (thick*0.5)
+  add block wide wide (thick*0.45) round (thick*0.2) move 0 0 (thick*0.5) blend (thick*0.6)
