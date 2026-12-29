@@ -336,7 +336,12 @@ pub fn ok_id(id: &str) -> bool {
 /// Makes the shape and keeps it: the text, a .glb, a preview and a report,
 /// in `<data>/shapes/<id>/`. An existing id is replaced.
 pub fn save(data_dir: &Path, name: &str, src: &str, strict: bool) -> std::result::Result<(Saved, Model), Vec<Problem>> {
-    let model = make(src, strict)?;
+    save_with(data_dir, name, src, strict, &Files::new())
+}
+
+/// [`save`] with the files the shape names (models brought in, pictures).
+pub fn save_with(data_dir: &Path, name: &str, src: &str, strict: bool, files: &Files) -> std::result::Result<(Saved, Model), Vec<Problem>> {
+    let model = make_files(src, strict, None, files)?;
     let fail = |e: anyhow::Error| vec![Problem { line: 0, col: 0, code: "save_failed", message: format!("{e:#}"), hint: "Check the data folder can be written.".into() }];
     let id = slug(name);
     let folder = shapes_dir(data_dir).join(&id);
@@ -354,8 +359,8 @@ pub fn save(data_dir: &Path, name: &str, src: &str, strict: bool) -> std::result
             made_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0),
         };
         std::fs::write(&s.source, src)?;
-        std::fs::write(&s.glb, export::glb(&model, &[]))?;
-        std::fs::write(&s.preview, preview::png(&model, 512, None))?;
+        std::fs::write(&s.glb, export::glb_with(&model, &[], files))?;
+        std::fs::write(&s.preview, preview::png_with(&model, 512, None, files))?;
         std::fs::write(folder.join("report.json"), serde_json::to_vec_pretty(&model.report())?)?;
         std::fs::write(folder.join("shape.json"), serde_json::to_vec_pretty(&s)?)?;
         Ok(s)
