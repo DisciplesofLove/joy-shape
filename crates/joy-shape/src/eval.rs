@@ -4,7 +4,7 @@ use crate::csg::{self, Poly};
 use crate::geom::{Xf, V3};
 use crate::lang::{Expr, Item, Line, Pos, Step, Unit};
 use crate::soft::{self, Sdf};
-use crate::{more, pick, prims, text, Material, Problem};
+use crate::{mesh, more, pick, prims, text, Material, Problem};
 use std::collections::HashMap;
 
 /// Most copies one shape line may make (around, grid, at together).
@@ -15,11 +15,20 @@ pub struct Built {
     pub unit: Unit,
     /// Name, material, polygons, where it starts, and whether it is soft (drawn smooth).
     pub parts: Vec<(String, Material, Vec<Poly>, Pos, bool)>,
+    /// Parts made from an imported model: whether it is closed, and whether
+    /// it is still the model as brought in (no booleans since).
+    pub imported: Vec<(String, bool, bool)>,
+    /// Things worth telling the owner that are not problems (what a repair did).
+    pub notes: Vec<String>,
     /// Boolean tolerance in the file's units.
     pub eps: f64,
 }
 
-struct Env {
+struct Env<'f> {
+    files: &'f crate::Files,
+    notes: std::cell::RefCell<Vec<String>>,
+    /// Whether the last model brought in came out of repair closed.
+    import_closed: std::cell::Cell<Option<bool>>,
     unit: Unit,
     /// How round round things are: 1 normal, below 1 fewer sides.
     detail: f64,
@@ -29,7 +38,7 @@ struct Env {
 
 type R<T> = Result<T, Problem>;
 
-impl Env {
+impl Env<'_> {
     /// Sides for a circle of radius `r` (file units): more for bigger
     /// circles, never fewer than 12, so small holes stay cheap to draw.
     fn auto_sides(&self, r: f64) -> usize {
@@ -216,8 +225,8 @@ fn positive(v: f64, what: &str, pos: Pos) -> R<f64> {
     }
 }
 
-const SHAPES: &[&str] = &["block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "thread", "loft", "sweep", "text", "ellipsoid", "capsule", "tube", "lathe"];
-const SHAPE_LIST: &str = "Shapes are block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep and text, and the soft ones: ellipsoid, capsule, tube and lathe.";
+const SHAPES: &[&str] = &["block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "thread", "loft", "sweep", "text", "ellipsoid", "capsule", "tube", "lathe", "mesh"];
+const SHAPE_LIST: &str = "Shapes are block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep and text, the soft ones: ellipsoid, capsule, tube and lathe, and mesh \"file.stl\" for a model you bring in.";
 /// Shapes that only exist as soft (distance field) shapes.
 const SOFT_SHAPES: &[&str] = &["ellipsoid", "capsule", "tube", "lathe"];
 
@@ -418,6 +427,7 @@ fn shape(env: &Env, verb: &str, items: &[Item], pos: Pos, eps: f64) -> R<Vec<Pol
             let steps = ((size * env.unit.mm()).sqrt() * env.detail).round().clamp(2.0, 12.0) as usize;
             text::solid(t, &font, size, h, align, steps, eps).map_err(|m| Problem::at(pos, "text", m, "Use letters the font has (Latin, Greek and Cyrillic)."))?
         }
+        "mesh" => imported_mesh(env, &r, pos)?,
         _ => return Err(Problem::at(pos, "unknown_shape", format!("'{verb}' is not a shape"), SHAPE_LIST)),
     };
     let places = placements(env, &pl, pos)?;
@@ -427,6 +437,101 @@ fn shape(env: &Env, verb: &str, items: &[Item], pos: Pos, eps: f64) -> R<Vec<Pol
         out = if out.is_empty() { piece } else { csg::union(out, piece, eps) };
     }
     Ok(out)
+}
+
+/// The separate pieces of a model brought in, joined into one solid.
+fn join_pieces(polys: Vec<Poly>, eps: f64) -> Vec<Poly> {
+    let m = mesh::weld_plain(&polys, eps * 10.0);
+    let mut root: Vec<usize> = (0..m.pos.len()).collect();
+    fn find(r: &mut Vec<usize>, i: usize) -> usize {
+        let mut i = i;
+        while r[i] != i {
+            r[i] = r[r[i]];
+            i = r[i];
+        }
+        i
+    }
+    for t in &m.tri {
+        let a = find(&mut root, t[0] as usize);
+        for &v in &t[1..] {
+            let b = find(&mut root, v as usize);
+            root[b] = a;
+        }
+    }
+    let mut groups: HashMap<usize, Vec<[u32; 3]>> = HashMap::new();
+    for t in &m.tri {
+        let g = find(&mut root, t[0] as usize);
+        groups.entry(g).or_default().push(*t);
+    }
+    if groups.len() < 2 {
+        return polys;
+    }
+    let mut out: Vec<Poly> = vec![];
+    for (_, tris) in groups {
+        let piece = soft::polys(&m.pos, &tris);
+        out = if out.is_empty() { piece } else { csg::union(out, piece, eps) };
+    }
+    out
+}
+
+/// Most faces a body may have to be cut or joined (the BSP booleans slow
+/// down past this); imported models above it can be simplified first.
+const MAX_CSG_POLYS: usize = 20_000;
+
+/// `mesh "file" [height H | width W | depth D | size S | scale K]`: a model
+/// brought in, repaired, centred on 0,0,0 like every shape, and sized.
+fn imported_mesh(env: &Env, r: &Runs, pos: Pos) -> R<Vec<Poly>> {
+    let Some(Item::Text(file, _)) = r.runs[0].1.first() else {
+        return Err(Problem::at(pos, "mesh", "mesh needs a file name in quotes".into(), "For example: mesh \"chair.stl\" height 900 (an .stl, .obj or .glb of your own)."));
+    };
+    if file.contains("://") {
+        return Err(Problem::at(pos, "mesh", format!("'{file}' is not a file of yours"), "Models come from your own files, by name: mesh \"chair.stl\". Nothing is fetched from the web."));
+    }
+    let Some(bytes) = env.files.get(file) else {
+        return Err(Problem::at(pos, "file_missing", format!("the model '{file}' wasn't given"), "Put the file next to the shape file (or hand it to make_files) and use its name exactly."));
+    };
+    let read = crate::import::read(file, bytes).map_err(|m| Problem::at(pos, "mesh", m, "Bring in a binary or text .stl, an .obj, or a .glb."))?;
+    let (m, fix) = crate::import::repair(read);
+    // Closed means a solid: no open edges, and room inside (a flat sheet whose
+    // border was filled has none).
+    let vol: f64 = m.tris.iter().map(|t| crate::geom::dot(m.pts[t[0] as usize], crate::geom::cross(m.pts[t[1] as usize], m.pts[t[2] as usize])) / 6.0).sum();
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for p in &m.pts {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let boxed = (hi[0] - lo[0]).max(1e-9) * (hi[1] - lo[1]).max(1e-9) * (hi[2] - lo[2]).max(1e-9);
+    env.import_closed.set(Some(fix.open_edges_left == 0 && vol > boxed * 1e-6));
+    env.notes.borrow_mut().push(format!("line {}: brought in {file} ({} triangles): {}", pos.line, m.tris.len(), fix.words()));
+    let to_units = 1.0 / env.unit.mm();
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for p in &m.pts {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let size = [(hi[0] - lo[0]) * to_units, (hi[1] - lo[1]) * to_units, (hi[2] - lo[2]) * to_units];
+    let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
+    let mut k = to_units;
+    let mut asked = 0;
+    for (w, along) in [("width", size[0]), ("depth", size[1]), ("height", size[2]), ("size", size[0].max(size[1]).max(size[2]))] {
+        if let Some(v) = r.num(env, w)? {
+            k = to_units * positive(v, w, pos)? / along.max(1e-12);
+            asked += 1;
+        }
+    }
+    if let Some(v) = r.num(env, "scale")? {
+        k = to_units * positive(v, "scale", pos)?;
+        asked += 1;
+    }
+    if asked > 1 {
+        return Err(Problem::at(pos, "mesh", "give one size for a model brought in".into(), "It keeps its proportions: write height 900, or width 400, or size 1200, or scale 2."));
+    }
+    let pts: Vec<V3> = m.pts.iter().map(|p| [0, 1, 2].map(|i| (p[i] - mid[i]) * k)).collect();
+    Ok(soft::polys(&pts, &m.tris))
 }
 
 /// Where a shape line puts its shape: turn, then move, then copies (around, grid, at).
@@ -719,7 +824,13 @@ pub fn build(lines: &[Line]) -> Result<Built, Vec<Problem>> {
 
 /// `detail` from outside the file wins over its `detail` line.
 pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Problem>> {
-    let mut env = Env { unit: Unit::Mm, detail: detail.unwrap_or(1.0), vars: HashMap::new(), materials: HashMap::new() };
+    build_files(lines, detail, &crate::Files::new())
+}
+
+/// [`build_with`] with the files the shape names (imported models).
+pub fn build_files(lines: &[Line], detail: Option<f64>, files: &crate::Files) -> Result<Built, Vec<Problem>> {
+    let mut env = Env { files, notes: Default::default(), import_closed: Default::default(), unit: Unit::Mm, detail: detail.unwrap_or(1.0), vars: HashMap::new(), materials: HashMap::new() };
+    let mut imported = vec![];
     let mut parts = vec![];
     let mut problems = vec![];
     let mut seen_part = false;
@@ -799,6 +910,9 @@ pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Prob
             problems.push(Problem::at(*pos, "empty_result", format!("nothing is left of part '{name}'"), "A subtract or intersect took everything away: check the sizes and places of the shapes it uses."));
             continue;
         }
+        if let Some(closed) = b.imported {
+            imported.push((name.clone(), closed, b.raw));
+        }
         parts.push((name.clone(), mat, body, *pos, soft_part));
     }
     let _ = seen_part;
@@ -806,7 +920,7 @@ pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Prob
         problems.push(Problem::at(Pos { line: 1, col: 1 }, "no_parts", "there are no parts".into(), "Add a part, like:\npart base\n  block 40 40 4"));
     }
     if problems.is_empty() {
-        Ok(Built { unit: env.unit, parts, eps })
+        Ok(Built { unit: env.unit, parts, imported, notes: env.notes.into_inner(), eps })
     } else {
         Err(problems)
     }
@@ -824,6 +938,11 @@ struct Body {
     soft: bool,
     /// Why there's no field (for the problem's words).
     why: Option<String>,
+    /// Made from an imported model: whether it was closed after repair.
+    imported: Option<bool>,
+    /// Still just models as brought in (and moved): their triangles already
+    /// share points, so welding must not mend "cracks" between pieces.
+    raw: bool,
 }
 
 impl Body {
@@ -1091,6 +1210,28 @@ fn step(env: &Env, b: &mut Body, mat: &mut Material, s: &Step, eps: f64) -> R<()
         }
         let first = b.empty();
         let hard = shape(env, kind, &items, kpos, eps)?;
+        // A model brought in may be several pieces passing through each
+        // other (a nose pushed into a head): join them before cutting.
+        if !first && b.raw && b.imported == Some(true) && kind != "mesh" {
+            b.polys = join_pieces(std::mem::take(&mut b.polys), eps);
+        }
+        if kind == "mesh" {
+            let closed = env.import_closed.take().unwrap_or(false);
+            b.imported = Some(closed && b.imported.unwrap_or(true));
+            b.raw = first || (b.raw && how == "add");
+        } else if !first {
+            b.raw = false;
+        }
+        if !first {
+            let open = b.imported == Some(false);
+            if open {
+                return Err(Problem::at(kpos, "open_model", "the model brought in is not a closed solid, so it can't be cut or joined".into(), "It can still be moved, turned, scaled, mirrored and coloured. Bring in a closed model (most made for 3D printing are) to cut it or join shapes to it."));
+            }
+            let big = b.polys.len().max(hard.len());
+            if big > MAX_CSG_POLYS {
+                return Err(Problem::at(kpos, "too_heavy", format!("{big} faces is too many to cut or join"), &format!("Thin it first with a line like: simplify {}", MAX_CSG_POLYS / 2)));
+            }
+        }
         b.polys = if first {
             hard
         } else {
@@ -1111,6 +1252,30 @@ fn step(env: &Env, b: &mut Body, mat: &mut Material, s: &Step, eps: f64) -> R<()
         return Ok(());
     }
     match verb {
+        "simplify" => {
+            let n = one_value(env, s, "simplify 5000 (how many triangles to keep)")?;
+            let n = positive(n, "simplify", pos)?.round().max(16.0) as usize;
+            if b.soft {
+                return Err(Problem::at(pos, "not_hard", "soft parts are already thinned".into(), "Use detail light for fewer triangles in soft parts."));
+            }
+            if b.empty() {
+                return Err(Problem::at(pos, "nothing_yet", "nothing to simplify yet".into(), "Put simplify after the shapes."));
+            }
+            let m = if b.raw { mesh::weld_plain(&b.polys, eps * 10.0) } else { mesh::weld(&b.polys, eps * 10.0) };
+            let tris: usize = m.tri.len();
+            if tris <= n {
+                return Ok(());
+            }
+            if !mesh::check(&m).watertight {
+                return Err(Problem::at(pos, "open_model", "only a closed solid can be simplified".into(), "It can still be moved, turned, scaled and coloured."));
+            }
+            let (pts, tri) = soft::decimate(m.pos, m.tri, n);
+            env.notes.borrow_mut().push(format!("line {}: simplified from {tris} to {} triangles", pos.line, tri.len()));
+            b.polys = soft::polys(&pts, &tri);
+            b.field = None;
+            b.why.get_or_insert("a simplified model".into());
+            Ok(())
+        }
         "soften" => {
             let r = positive(one_value(env, s, "soften 3")?, "soften", pos)?;
             if b.empty() {

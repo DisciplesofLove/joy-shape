@@ -7,7 +7,7 @@
 //!   2  the command line is wrong
 //!   3  a file could not be read or written
 
-use joy_shape::{export, make_with, preview, Detail, View, GUIDE};
+use joy_shape::{export, preview, Detail, View, GUIDE};
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -111,7 +111,21 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
         }
         Some(f) => std::fs::read_to_string(f).map_err(|e| io(e, f))?,
     };
-    let model = match make_with(&src, !a.lenient, a.detail) {
+    // Files the shape names (models and pictures) are read from next to the
+    // shape file (or the working folder for stdin); a missing picture is
+    // said, not fatal; a missing model is a problem from make.
+    let mut pictures = joy_shape::Files::new();
+    let mut missing = vec![];
+    let dir = a.input.as_deref().filter(|f| *f != "-").and_then(|f| std::path::Path::new(f).parent().map(|d| d.to_path_buf())).unwrap_or_default();
+    for f in joy_shape::files_needed(&src) {
+        match std::fs::read(dir.join(&f)) {
+            Ok(b) => {
+                pictures.insert(f, b);
+            }
+            Err(e) => missing.push(format!("{f}: {e}")),
+        }
+    }
+    let model = match joy_shape::make_files(&src, !a.lenient, a.detail, &pictures) {
         Ok(m) => m,
         Err(problems) => {
             if a.json {
@@ -129,18 +143,9 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
             return Err((2, format!("there is no part '{p}' (parts: {})", model.part_names().join(", "))));
         }
     }
-    // Pictures the materials name are read from next to the shape file (or
-    // from the working folder for stdin); a missing one is said, not fatal.
-    let mut pictures = joy_shape::Pictures::new();
-    let mut missing = vec![];
-    let dir = a.input.as_deref().filter(|f| *f != "-").and_then(|f| std::path::Path::new(f).parent().map(|d| d.to_path_buf())).unwrap_or_default();
     for f in model.picture_files() {
-        match std::fs::read(dir.join(&f)) {
-            Ok(b) if joy_shape::surface::picture_kind(&b).is_some() => {
-                pictures.insert(f, b);
-            }
-            Ok(_) => missing.push(format!("{f} is not a PNG or JPEG picture")),
-            Err(e) => missing.push(format!("{f}: {e}")),
+        if pictures.get(&f).is_some_and(|b| joy_shape::surface::picture_kind(b).is_none()) {
+            missing.push(format!("{f} is not a PNG or JPEG picture"));
         }
     }
     let mut wrote = vec![];
@@ -181,6 +186,9 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
         }
         for m in &missing {
             eprintln!("picture not used (shown as the plain colour): {m}");
+        }
+        for n in &model.notes {
+            eprintln!("{n}");
         }
         for p in &model.parts {
             let c = &p.check;
