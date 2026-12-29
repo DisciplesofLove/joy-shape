@@ -503,3 +503,53 @@ fn an_open_model_is_kept_but_not_cut() {
     let e = crate::make("units mm\npart s\n  mesh \"https://x.y/a.stl\"\n", true).unwrap_err();
     assert_eq!(e[0].code, "mesh");
 }
+
+#[test]
+fn a_long_shelf_is_split_to_fit_a_bed_with_pegs() {
+    // 400 long on a 220 bed: two pieces, each with room left for the pegs that stand out of it.
+    let m = make("units mm\npart shelf\n  block 400 80 30 move 0 0 15\n", true).unwrap();
+    let s = split::split_to_fit(&m, [230.0, 220.0, 250.0], true).unwrap();
+    assert_eq!(s.pieces.len(), 2, "{:?}", s.notes);
+    for p in &s.pieces {
+        assert!(p.check.watertight, "{} {:?}", p.name, p.check);
+        assert!(p.check.size[0] <= 220.0 && p.check.size[1] <= 220.0, "{:?}", p.check.size);
+    }
+    // Two pegs out of one piece, two holes in the other.
+    assert_eq!((s.pieces[0].pegs, s.pieces[0].holes), (2, 0));
+    assert_eq!((s.pieces[1].pegs, s.pieces[1].holes), (0, 2));
+    // A peg adds a little, its hole (a hair wider and deeper) takes a little more.
+    let total: f64 = s.pieces.iter().map(|p| p.check.volume).sum();
+    let whole = m.parts[0].check.volume;
+    assert!(total < whole && total > whole * 0.99, "{total} vs {whole}");
+    assert!(s.notes[0].contains("2 pieces") && s.notes[0].contains("2 pegs"), "{:?}", s.notes);
+    // The pieces as a model can be written out.
+    let out = s.model(&m);
+    assert_eq!(out.parts.len(), 2);
+    assert!(out.parts.iter().all(|p| p.check.min[2].abs() < 1e-6));
+    assert!(!export::stl(&out, &[]).is_empty());
+}
+
+#[test]
+fn pegs_stay_in_the_walls_of_a_tube() {
+    // A tube 300 long lying along x: the cut goes through a ring, so pegs must sit in the wall, not the hole.
+    let m = make("units mm\npart pipe\n  cylinder radius 40 height 300 turn 0 90 0\n  subtract cylinder radius 28 height 320 turn 0 90 0\n", true).unwrap();
+    let s = split::split_to_fit(&m, [200.0, 200.0, 200.0], true).unwrap();
+    assert_eq!(s.pieces.len(), 2);
+    for p in &s.pieces {
+        assert!(p.check.watertight, "{} {:?}", p.name, p.check);
+        assert_eq!(p.check.holes, Some(1), "{} still has its bore", p.name);
+    }
+    assert!(s.pieces[0].pegs >= 1, "a peg fits in a 12 mm wall");
+}
+
+#[test]
+fn a_thing_that_fits_turned_is_not_cut_and_bad_beds_are_refused() {
+    let m = make("units mm\npart board\n  block 100 230 10\n", true).unwrap();
+    let s = split::split_to_fit(&m, [250.0, 200.0, 100.0], true).unwrap();
+    assert_eq!(s.pieces.len(), 1);
+    assert!(s.notes.is_empty());
+    assert!(split::split_to_fit(&m, [0.0, 200.0, 100.0], true).is_err());
+    let cuts = split::split_to_fit(&make("units mm\npart slab\n  block 1000 1000 10\n", true).unwrap(), [220.0, 220.0, 250.0], false).unwrap();
+    assert_eq!(cuts.pieces.len(), 25);
+    assert!(cuts.pieces.iter().all(|p| p.pegs == 0 && p.check.watertight));
+}

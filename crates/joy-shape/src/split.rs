@@ -1,0 +1,327 @@
+//! Cutting a model into pieces that fit a printer's bed, with pegs and
+//! holes so the pieces line up when they are glued back together.
+//!
+//! Each part too big for the bed is cut by flat planes into a grid of
+//! pieces, as few as fit. On every cut face, pegs go where the solid is
+//! thick enough on both sides: a peg stands out of one piece, and the other
+//! piece has a hole a little wider and deeper for it (`CLEARANCE`).
+
+use crate::csg::{self, Poly};
+use crate::geom::{add, cross, dot, sub, V3};
+use crate::mesh::{self, Check, TriMesh};
+use crate::{prims, soft, Model, Part};
+
+/// How much wider (all round) and deeper a hole is than its peg, in mm:
+/// enough for most printers to push the pieces together by hand.
+pub const CLEARANCE: f64 = 0.2;
+/// The most pieces one model may be cut into.
+pub const MAX_PIECES: usize = 64;
+/// The longest a peg stands out of its piece, in mm.
+const PEG_LONG: f64 = 12.0;
+/// Room left between a piece and the bed's edge, as a share of the bed.
+const MARGIN: f64 = 0.04;
+
+/// One piece to print.
+#[derive(Clone, Debug)]
+pub struct Piece {
+    /// "<part> 1", "<part> 2", … or the part's own name when it wasn't cut.
+    pub name: String,
+    pub part: String,
+    pub mesh: TriMesh,
+    pub check: Check,
+    /// Pegs standing out of it, and holes for other pieces' pegs.
+    pub pegs: usize,
+    pub holes: usize,
+}
+
+/// A model cut to fit.
+#[derive(Clone, Debug)]
+pub struct Split {
+    pub pieces: Vec<Piece>,
+    /// What happened, in plain words ("the top was cut in 2 along its width").
+    pub notes: Vec<String>,
+}
+
+impl Split {
+    /// The pieces as a model, pulled apart from where they belong (an
+    /// exploded view, so it shows how they go together), standing on z = 0,
+    /// for the exporters (`export::stl` and the rest) and the preview.
+    pub fn model(&self, from: &Model) -> Model {
+        let centre = |lo: V3, hi: V3| mid(lo, hi);
+        let mut parts = vec![];
+        for p in &self.pieces {
+            let whole = from.parts.iter().find(|q| q.name == p.part);
+            let material = whole.map(|q| q.material.clone()).unwrap_or_default();
+            let (smooth, imported) = (whole.is_some_and(|q| q.smooth), whole.is_some_and(|q| q.imported));
+            // Out from the middle of the part it came from, by a third of how far its middle is.
+            let shift = match whole {
+                Some(q) if p.name != q.name => sub(centre(p.check.min, p.check.max), centre(q.check.min, q.check.max)).map(|d| d * 0.35),
+                _ => [0.0; 3],
+            };
+            let pos = p.mesh.pos.iter().map(|v| add(*v, shift)).collect();
+            let mesh = TriMesh { pos, tri: p.mesh.tri.clone() };
+            let check = mesh::check(&mesh);
+            parts.push(Part { name: p.name.clone(), material, mesh, check, line: 0, smooth, imported });
+        }
+        let floor = parts.iter().map(|p| p.check.min[2]).fold(f64::MAX, f64::min);
+        if floor.is_finite() {
+            for p in &mut parts {
+                for v in &mut p.mesh.pos {
+                    v[2] -= floor;
+                }
+                p.check = mesh::check(&p.mesh);
+            }
+        }
+        Model { unit: from.unit, parts, warnings: vec![], notes: self.notes.clone(), millis: 0.0 }
+    }
+}
+
+/// Cuts every part bigger than `bed` (width, depth, height in mm) into
+/// pieces that fit, with pegs when `pegs` is on. A part that fits once
+/// turned a quarter about its height is turned rather than cut.
+pub fn split_to_fit(model: &Model, bed: V3, pegs: bool) -> Result<Split, String> {
+    let k = model.unit.mm();
+    if bed.iter().any(|b| !(*b >= 10.0)) {
+        return Err("Give the bed's width, depth and height in millimetres, each at least 10.".into());
+    }
+    let bed_u = bed.map(|b| b * (1.0 - MARGIN) / k);
+    // Along a side that is cut, pegs stand out of a piece by up to PEG_LONG: leave room for them.
+    let pegged_u = bed.map(|b| (b * (1.0 - MARGIN) - if pegs { PEG_LONG } else { 0.0 }).max(5.0) / k);
+    let (mut pieces, mut notes) = (vec![], vec![]);
+    for part in &model.parts {
+        if !part.check.watertight {
+            return Err(format!("The {} isn't a closed solid, so it can't be cut into pieces.", part.name));
+        }
+        let size = part.check.size;
+        let fits = |s: V3| (0..3).all(|i| s[i] <= bed_u[i]);
+        if fits(size) || fits([size[1], size[0], size[2]]) {
+            pieces.push(Piece { name: part.name.clone(), part: part.name.clone(), mesh: part.mesh.clone(), check: part.check.clone(), pegs: 0, holes: 0 });
+            continue;
+        }
+        // As few cuts as fit, along each side.
+        let n: [usize; 3] = std::array::from_fn(|i| if size[i] <= bed_u[i] { 1 } else { (size[i] / pegged_u[i]).ceil().max(2.0) as usize });
+        if n[0] * n[1] * n[2] + pieces.len() > MAX_PIECES {
+            return Err(format!("The {} would need {} pieces for this bed; the most is {MAX_PIECES}.", part.name, n[0] * n[1] * n[2]));
+        }
+        // Cuts a hair off even spacing can miss a crack the even ones hit: try a few, keep the best.
+        let mut best: Option<(Vec<Piece>, usize, usize)> = None;
+        for shift in [0.0, 0.011, -0.017, 0.019] {
+            let tried = cut_part(part, n, shift, pegs, k);
+            let open = tried.0.iter().filter(|p| !p.check.watertight).count();
+            let better = best.as_ref().is_none_or(|b| open < b.0.iter().filter(|p| !p.check.watertight).count());
+            if better {
+                best = Some(tried);
+            }
+            if open == 0 {
+                break;
+            }
+        }
+        let (cut, mended, pegged) = best.unwrap_or_default();
+        let open = cut.iter().filter(|p| !p.check.watertight).count();
+        let sides: Vec<String> = [("its width", n[0]), ("its depth", n[1]), ("its height", n[2])].iter().filter(|(_, c)| *c > 1).map(|(w, c)| format!("{c} along {w}")).collect();
+        notes.push(format!(
+            "The {} was cut into {} pieces ({}){}.",
+            part.name,
+            cut.len(),
+            sides.join(", "),
+            if pegs { format!(", with {pegged} peg{} to line them up", if pegged == 1 { "" } else { "s" }) } else { String::new() }
+        ));
+        if mended > 0 {
+            notes.push(format!("{mended} piece{} of the {} had hairline cracks from the cut, now closed.", if mended == 1 { "" } else { "s" }, part.name));
+        }
+        if open > 0 {
+            notes.push(format!("{open} piece{} of the {} didn't come out closed; try a slightly different bed size, or simplify it first.", if open == 1 { "" } else { "s" }, part.name));
+        }
+        pieces.extend(cut);
+    }
+    Ok(Split { pieces, notes })
+}
+
+/// One go at cutting `part` into the `n` grid, each inner cut moved by
+/// `shift` of a cell from even spacing. Returns the pieces, how many had
+/// cracks closed, and how many pegs.
+fn cut_part(part: &Part, n: [usize; 3], shift: f64, pegs: bool, k: f64) -> (Vec<Piece>, usize, usize) {
+    let size = part.check.size;
+    let (lo, hi) = (part.check.min, part.check.max);
+    // The same tolerance the engine's own booleans use.
+    let eps = 1e-5 / k;
+    let cut_at = |axis: usize, i: usize| lo[axis] + size[axis] * (i as f64 + if i > 0 && i < n[axis] { shift } else { 0.0 }) / n[axis] as f64;
+    let polys = soft::polys(&part.mesh.pos, &part.mesh.tri);
+    // Each cell of the grid, and what of the part is inside it.
+    let mut cells: Vec<([usize; 3], Vec<Poly>)> = vec![];
+    for ix in 0..n[0] {
+        for iy in 0..n[1] {
+            for iz in 0..n[2] {
+                let idx = [ix, iy, iz];
+                let (a, b): (V3, V3) = (
+                    std::array::from_fn(|i| if idx[i] == 0 { lo[i] - size[i] } else { cut_at(i, idx[i]) }),
+                    std::array::from_fn(|i| if idx[i] + 1 == n[i] { hi[i] + size[i] } else { cut_at(i, idx[i] + 1) }),
+                );
+                let cell = moved(prims::block(sub(b, a)), mid(a, b));
+                let inside = csg::intersect(polys.clone(), cell, eps);
+                if csg::volume(&inside).abs() > 1e-9 * size[0] * size[1] * size[2] {
+                    cells.push((idx, inside));
+                }
+            }
+        }
+    }
+    let mut peg_count = vec![(0usize, 0usize); cells.len()];
+    if pegs {
+        // Between each pair of neighbouring cells: pegs out of the lower one into the upper one.
+        for a in 0..cells.len() {
+            for b in 0..cells.len() {
+                let (ia, ib) = (cells[a].0, cells[b].0);
+                let Some(axis) = (0..3).find(|&i| ib[i] == ia[i] + 1 && (0..3).all(|j| j == i || ib[j] == ia[j])) else { continue };
+                let at = cut_at(axis, ib[axis]);
+                let span: [(f64, f64); 3] = std::array::from_fn(|i| (cut_at(i, ia[i]).max(lo[i]), cut_at(i, ia[i] + 1).min(hi[i])));
+                let (r, spots) = peg_spots(&part.mesh, axis, at, span, k);
+                for p in spots {
+                    let len = (3.0 * r).min(PEG_LONG / k);
+                    let peg = peg_polys(axis, p, r, 2.0 * len);
+                    let hole = peg_polys(axis, p, r + CLEARANCE / k, 2.0 * len + 2.0 * CLEARANCE / k);
+                    let with = csg::union(std::mem::take(&mut cells[a].1), peg, eps);
+                    cells[a].1 = with;
+                    let without = csg::subtract(std::mem::take(&mut cells[b].1), hole, eps);
+                    cells[b].1 = without;
+                    peg_count[a].0 += 1;
+                    peg_count[b].1 += 1;
+                }
+            }
+        }
+    }
+    let tol = eps * 10.0;
+    let (mut out, mut mended) = (vec![], 0);
+    for (i, (_, polys)) in cells.iter().enumerate() {
+        let mut m = mesh::weld(polys, tol);
+        let mut check = mesh::check(&m);
+        // Cutting a dense curved surface can leave hairline cracks: close them
+        // the way a model brought in is repaired.
+        if !check.watertight {
+            let (fixed, _) = crate::import::repair(crate::import::Mesh { pts: m.pos.clone(), tris: m.tri.clone() });
+            let again = TriMesh { pos: fixed.pts, tri: fixed.tris };
+            let c = mesh::check(&again);
+            if c.watertight {
+                mended += 1;
+                m = again;
+                check = c;
+            }
+        }
+        out.push(Piece { name: format!("{} {}", part.name, i + 1), part: part.name.clone(), mesh: m, check, pegs: peg_count[i].0, holes: peg_count[i].1 });
+    }
+    (out, mended, peg_count.iter().map(|p| p.0).sum())
+}
+
+fn mid(a: V3, b: V3) -> V3 {
+    [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0]
+}
+
+fn moved(polys: Vec<Poly>, by: V3) -> Vec<Poly> {
+    polys.into_iter().filter_map(|p| Poly::new(p.v.iter().map(|v| add(*v, by)).collect())).collect()
+}
+
+/// A round peg along `axis` (0 x, 1 y, 2 z), centred at `at`.
+fn peg_polys(axis: usize, at: V3, r: f64, len: f64) -> Vec<Poly> {
+    let c = prims::cylinder(r, r, len, 16);
+    // A cyclic swap of axes is a turn, so faces stay facing out.
+    let turn = |v: &V3| -> V3 {
+        match axis {
+            0 => [v[2], v[0], v[1]],
+            1 => [v[1], v[2], v[0]],
+            _ => *v,
+        }
+    };
+    c.into_iter().filter_map(|p| Poly::new(p.v.iter().map(|v| add(turn(v), at)).collect())).collect()
+}
+
+/// Where pegs fit on the cut at `at` across `axis`, between cell `cell` and
+/// the next: up to two spots, far apart, where the solid is thick enough
+/// all round and deep enough on both sides. Also the peg radius.
+fn peg_spots(m: &TriMesh, axis: usize, at: f64, span: [(f64, f64); 3], k: f64) -> (f64, Vec<V3>) {
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    let ((u0, u1), (v0, v1)) = (span[u], span[v]);
+    // A peg about a twelfth of the cut's narrow side, at most 5 mm across the
+    // radius; thinner where the solid is thin, down to 1.5 mm.
+    let biggest = ((u1 - u0).min(v1 - v0) / 12.0).clamp(1.5 / k, 5.0 / k);
+    let mut r = biggest;
+    let mut good = vec![];
+    const N: usize = 17;
+    while good.is_empty() && r >= 1.5 / k - 1e-12 {
+        let len = (3.0 * r).min(PEG_LONG / k);
+        // At least 1.2 mm of solid round the peg's hole.
+        let ring = r + CLEARANCE / k + (1.2 / k).max(0.4 * r);
+        for i in 0..N {
+            for j in 0..N {
+                let (a, b) = (u0 + (u1 - u0) * (i as f64 + 0.5) / N as f64, v0 + (v1 - v0) * (j as f64 + 0.5) / N as f64);
+                // Clear of the piece's other cut faces too, or the hole would open onto them.
+                if a - ring < u0 || a + ring > u1 || b - ring < v0 || b + ring > v1 {
+                    continue;
+                }
+                let at_ = |du: f64, dv: f64, dw: f64| {
+                    let mut p = [0.0; 3];
+                    p[axis] = at + dw;
+                    p[u] = a + du;
+                    p[v] = b + dv;
+                    p
+                };
+                let d = ring * std::f64::consts::FRAC_1_SQRT_2;
+                let round = [(ring, 0.0), (-ring, 0.0), (0.0, ring), (0.0, -ring), (d, d), (-d, d), (d, -d), (-d, -d)];
+                let ok = [-1.15 * len, -0.5 * len, 0.5 * len, 1.15 * len].iter().all(|&dw| inside(m, at_(0.0, 0.0, dw)) && round.iter().all(|&(du, dv)| inside(m, at_(du, dv, dw))));
+                if ok {
+                    good.push(at_(0.0, 0.0, 0.0));
+                }
+            }
+        }
+        if good.is_empty() {
+            r *= 0.7;
+        }
+    }
+    if good.len() <= 1 {
+        return (r, good);
+    }
+    // The two farthest apart (one peg can't stop a piece turning).
+    let mut best = (0, 1, -1.0);
+    for i in 0..good.len() {
+        for j in i + 1..good.len() {
+            let d = sub(good[i], good[j]);
+            let d = dot(d, d);
+            if d > best.2 {
+                best = (i, j, d);
+            }
+        }
+    }
+    if best.2.sqrt() < 4.0 * r {
+        return (r, vec![good[best.0]]);
+    }
+    (r, vec![good[best.0], good[best.1]])
+}
+
+/// Whether `p` is inside the closed mesh: a ray along a slightly tilted
+/// direction crosses its surface an odd number of times.
+pub fn inside(m: &TriMesh, p: V3) -> bool {
+    let d = [1.0, 0.000_731, 0.000_419];
+    let mut hits = 0;
+    for t in &m.tri {
+        let [a, b, c] = t.map(|i| m.pos[i as usize]);
+        let (e1, e2) = (sub(b, a), sub(c, a));
+        let h = cross(d, e2);
+        let det = dot(e1, h);
+        if det.abs() < 1e-15 {
+            continue;
+        }
+        let f = 1.0 / det;
+        let s = sub(p, a);
+        let uu = f * dot(s, h);
+        if !(0.0..=1.0).contains(&uu) {
+            continue;
+        }
+        let q = cross(s, e1);
+        let vv = f * dot(d, q);
+        if vv < 0.0 || uu + vv > 1.0 {
+            continue;
+        }
+        if f * dot(e2, q) > 0.0 {
+            hits += 1;
+        }
+    }
+    hits % 2 == 1
+}

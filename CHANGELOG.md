@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Cut to fit a printer** ([docs/SPLIT.md](docs/SPLIT.md)): `split::split_to_fit`
+  and the CLI's `--split-for WxDxH` (`--no-pegs` for plain cuts) cut parts
+  bigger than a bed into the fewest pieces that fit, with pegs and holes
+  (0.2 mm clearance) on the cut faces where the solid is thick enough;
+  hairline cracks from cutting curved parts are closed. `Split::model`
+  gives an exploded view for the exporters.
+
 - **Bring in a model** ([docs/IMPORT.md](docs/IMPORT.md)):
   `mesh "file.stl" [height H | width W | depth D | size S | scale K]` for
   .stl, .obj and .glb. Files are repaired (points joined, bad triangles

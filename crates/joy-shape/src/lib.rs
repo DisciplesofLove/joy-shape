@@ -23,6 +23,7 @@ pub mod more;
 pub mod pick;
 pub mod prims;
 pub mod soft;
+pub mod split;
 pub mod surface;
 pub mod import;
 pub mod text;

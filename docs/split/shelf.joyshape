@@ -1,0 +1,7 @@
+units mm
+material oak color oak
+part shelf in oak
+  block 900 250 30 move 0 0 15
+  add block 30 250 400 move -435 0 215
+  add block 30 250 400 move 435 0 215
+  add block 900 250 30 move 0 0 415
