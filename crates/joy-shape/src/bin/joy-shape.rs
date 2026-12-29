@@ -129,6 +129,20 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
             return Err((2, format!("there is no part '{p}' (parts: {})", model.part_names().join(", "))));
         }
     }
+    // Pictures the materials name are read from next to the shape file (or
+    // from the working folder for stdin); a missing one is said, not fatal.
+    let mut pictures = joy_shape::Pictures::new();
+    let mut missing = vec![];
+    let dir = a.input.as_deref().filter(|f| *f != "-").and_then(|f| std::path::Path::new(f).parent().map(|d| d.to_path_buf())).unwrap_or_default();
+    for f in model.picture_files() {
+        match std::fs::read(dir.join(&f)) {
+            Ok(b) if joy_shape::surface::picture_kind(&b).is_some() => {
+                pictures.insert(f, b);
+            }
+            Ok(_) => missing.push(format!("{f} is not a PNG or JPEG picture")),
+            Err(e) => missing.push(format!("{f}: {e}")),
+        }
+    }
     let mut wrote = vec![];
     if !a.check {
         let mut write = |path: &PathBuf, bytes: Vec<u8>| -> Result<(), (u8, String)> {
@@ -137,7 +151,7 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
             Ok(())
         };
         if let Some(p) = &a.glb {
-            write(p, export::glb(&model, &a.parts))?;
+            write(p, export::glb_with(&model, &a.parts, &pictures))?;
         }
         if let Some(p) = &a.stl {
             write(p, export::stl(&model, &a.parts))?;
@@ -145,22 +159,28 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
         if let Some(p) = &a.joy3d {
             let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("shape").to_string();
             let file = p.file_name().and_then(|s| s.to_str()).unwrap_or("shape.glb").to_string();
-            let (glb, obj) = export::joy3d(&model, &a.parts, &name, &file);
+            let (glb, obj) = export::joy3d_with(&model, &a.parts, &name, &file, &pictures);
             write(p, glb)?;
             write(&p.with_extension("json"), serde_json::to_vec_pretty(&obj).unwrap_or_default())?;
         }
         if let Some(p) = &a.png {
-            write(p, preview::png(&model, a.size, a.view))?;
+            write(p, preview::png_with(&model, a.size, a.view, &pictures))?;
         }
     }
     let mut report = model.report();
     report["ok"] = serde_json::json!(model.warnings.is_empty());
     report["wrote"] = serde_json::json!(wrote);
+    if !missing.is_empty() {
+        report["pictures_missing"] = serde_json::json!(missing);
+    }
     if a.json {
         println!("{report}");
     } else {
         for w in &model.warnings {
             eprintln!("{w}");
+        }
+        for m in &missing {
+            eprintln!("picture not used (shown as the plain colour): {m}");
         }
         for p in &model.parts {
             let c = &p.check;

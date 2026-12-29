@@ -222,6 +222,9 @@ the flat merge.
   dog, cat, bird, fish, bush, flower, cushion, beanbag, mushroom, cloud,
   figure, leafy tree; the old tree is now `pine`). Method, limits and
   sources: [SOFT.md](SOFT.md).
+* **Surfaces (0.3, branch claude/surfaces):** ten built-in patterns, the
+  owner's own pictures and glass on materials, with texture coordinates in
+  the .glb and in the preview. See [SURFACES.md](SURFACES.md).
 * **Still to do:** rounding inside corners, and picking holes ("the holes")
   and curved faces.
 * **v3:** `.3mf` (colours and units for printers) and `.step` export, print

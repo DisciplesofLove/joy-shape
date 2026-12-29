@@ -540,6 +540,50 @@ fn material(env: &Env, name: &str, items: &[Item], pos: Pos) -> R<Material> {
         let owned: Vec<Item> = vals.iter().map(|i| (*i).clone()).collect();
         match *w {
             "color" | "colour" => m.color = color_of(&owned, *wpos)?,
+            "pattern" => {
+                let name = match owned.as_slice() {
+                    [Item::Value(Expr::Var(n, _), _)] => n.clone(),
+                    _ => return Err(Problem::at(*wpos, "pattern", "pattern needs a pattern name".into(), &format!("Write pattern brick. Patterns: {}.", crate::surface::PATTERNS.join(", ")))),
+                };
+                if !crate::surface::PATTERNS.contains(&name.as_str()) {
+                    return Err(Problem::at(*wpos, "pattern", format!("'{name}' is not a pattern"), &format!("Patterns: {}.", crate::surface::PATTERNS.join(", "))));
+                }
+                let tile = crate::surface::default_tile_mm(&name) / env.unit.mm();
+                m.surface = crate::Surface::Pattern { name, tile };
+            }
+            "image" => {
+                let file = match owned.as_slice() {
+                    [Item::Text(f, _)] => f.clone(),
+                    _ => return Err(Problem::at(*wpos, "image", "image needs a file name in quotes".into(), "Write image \"logo.png\" (a PNG or JPEG of your own, next to the shape file).")),
+                };
+                if file.contains("://") || file.trim().is_empty() {
+                    return Err(Problem::at(*wpos, "image", format!("'{file}' is not a file of yours"), "Pictures come from your own files, by name: image \"logo.png\". Nothing is fetched from the web."));
+                }
+                m.surface = crate::Surface::Picture { file, tile: 0.0 };
+            }
+            "fit" => {
+                if let crate::Surface::Picture { tile, .. } = &mut m.surface {
+                    *tile = 0.0;
+                }
+            }
+            "scale" => {
+                let v = Runs::nums(env, vals)?;
+                let [v] = v.as_slice() else {
+                    return Err(Problem::at(*wpos, "one_number", "scale takes one size: how big one repeat is".into(), "Write pattern brick scale 450 (one repeat is 450 of the file's units)."));
+                };
+                let v = positive(*v, "scale", *wpos)?;
+                match &mut m.surface {
+                    crate::Surface::Pattern { tile, .. } | crate::Surface::Picture { tile, .. } => *tile = v,
+                    crate::Surface::Plain => return Err(Problem::at(*wpos, "scale", "scale sizes a pattern or picture".into(), "Put it after one: material wall pattern brick scale 450.")),
+                }
+            }
+            "clear" => {
+                let v = Runs::nums(env, vals)?;
+                let [v] = v.as_slice() else {
+                    return Err(Problem::at(*wpos, "one_number", "clear takes one number from 0 to 1".into(), "Write clear 0.9 for glass."));
+                };
+                m.clear = v.clamp(0.0, 1.0) as f32;
+            }
             "metal" | "rough" | "glow" => {
                 let v = Runs::nums(env, vals)?;
                 let [v] = v.as_slice() else {
@@ -552,7 +596,7 @@ fn material(env: &Env, name: &str, items: &[Item], pos: Pos) -> R<Material> {
                     _ => m.glow = v,
                 }
             }
-            other => return Err(Problem::at(*wpos, "material_words", format!("'{other}' is not a material setting"), "Materials take color, metal, rough and glow.")),
+            other => return Err(Problem::at(*wpos, "material_words", format!("'{other}' is not a material setting"), "Materials take color, metal, rough, glow, clear (glass), pattern NAME [scale S] and image \"file.png\" [scale S | fit].")),
         }
     }
     Ok(m)

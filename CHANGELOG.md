@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Surfaces** ([docs/SURFACES.md](docs/SURFACES.md)):
+  - `pattern P [scale S]` on a material: wood, planks, brick, tiles,
+    marble, stone, grass, fabric, checker, stripes, in its colour, at real
+    sizes, repeating with no seam;
+  - `image "file.png" [fit | scale S]`: the owner's own PNG or JPEG laid on
+    a part. The engine never opens files; callers pass the bytes
+    (`Model::picture_files`, `export::glb_with`, `export::joy3d_with`,
+    `preview::png_with`). The command-line program reads them next to the
+    shape file. Web addresses are refused;
+  - `clear T` for glass: `KHR_materials_transmission` and
+    `KHR_materials_ior` in the .glb, see-through in the preview;
+  - texture coordinates, images and a sampler in the .glb; patterns and
+    pictures in the preview.
+- New reserved words: pattern, image, clear, fit.
+
 - **Soft shapes** for animals, people, plants and soft things
   ([docs/SOFT.md](docs/SOFT.md)):
   - new shapes `ellipsoid`, `capsule`, `tube` (smooth, tapering, along a
