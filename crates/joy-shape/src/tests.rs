@@ -394,3 +394,56 @@ fn every_soft_kit_is_closed_and_smooth() {
         assert!(m.parts.iter().any(|p| p.smooth), "{} has no soft part", k.name);
     }
 }
+
+// ── Surfaces ──
+
+fn glb_json(bytes: &[u8]) -> serde_json::Value {
+    let n = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    serde_json::from_slice(&bytes[20..20 + n]).unwrap()
+}
+
+#[test]
+fn patterns_and_glass_go_into_the_glb() {
+    let src = "units mm\nmaterial wall color #a4513b pattern brick scale 300\nmaterial glass color #cfe6f2 clear 0.9\npart w in wall\n  block 600 100 400\npart pane in glass\n  block 300 10 300 move 0 -100 0\n";
+    let m = crate::make(src, true).unwrap();
+    assert_eq!(m.parts[0].material.surface, crate::Surface::Pattern { name: "brick".into(), tile: 300.0 });
+    let g = glb_json(&crate::export::glb(&m, &[]));
+    assert_eq!(g["images"].as_array().unwrap().len(), 1, "{g}");
+    assert!(g["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_0"].is_number());
+    assert!(g["meshes"][1]["primitives"][0]["attributes"]["TEXCOORD_0"].is_null());
+    assert_eq!(g["materials"][1]["alphaMode"], "BLEND");
+    assert!((g["materials"][1]["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().unwrap() - 0.9).abs() < 1e-6);
+    assert!(g["extensionsUsed"].as_array().unwrap().iter().any(|e| e == "KHR_materials_ior"));
+    // Every accessor's view lies inside the buffer.
+    let total = g["buffers"][0]["byteLength"].as_u64().unwrap();
+    for v in g["bufferViews"].as_array().unwrap() {
+        assert!(v["byteOffset"].as_u64().unwrap() + v["byteLength"].as_u64().unwrap() <= total);
+    }
+    // A pattern's default size is in real units: brick is 450 mm, so 45 cm.
+    let m = crate::make("units cm\nmaterial w color red pattern brick\npart a in w\n  block 10\n", true).unwrap();
+    assert_eq!(m.parts[0].material.surface, crate::Surface::Pattern { name: "brick".into(), tile: 45.0 });
+}
+
+#[test]
+fn pictures_come_only_from_the_owners_files() {
+    let src = "units mm\nmaterial art color white image \"art.png\" fit\npart poster in art\n  block 300 5 200\n";
+    let m = crate::make(src, true).unwrap();
+    assert_eq!(m.picture_files(), vec!["art.png".to_string()]);
+    // Without the file the part keeps its colour and the .glb has no picture.
+    assert!(glb_json(&crate::export::glb(&m, &[]))["images"].is_null());
+    // With it, the picture goes in as it is.
+    let pic = crate::surface::pattern("checker", [0.2, 0.4, 0.8]).unwrap().png();
+    let mut pics = crate::Pictures::new();
+    pics.insert("art.png".into(), pic.clone());
+    let bytes = crate::export::glb_with(&m, &[], &pics);
+    let g = glb_json(&bytes);
+    assert_eq!(g["images"][0]["mimeType"], "image/png");
+    let png = crate::preview::png_with(&m, 128, Some(crate::preview::View::Front), &pics);
+    assert!(png.len() > 100);
+    // Web addresses are refused: nothing is fetched.
+    let e = crate::make("units mm\nmaterial a image \"https://example.com/x.png\"\npart p in a\n  block 10\n", true).unwrap_err();
+    assert_eq!(e[0].code, "image");
+    let e = crate::make("units mm\nmaterial a pattern velvet\npart p in a\n  block 10\n", true).unwrap_err();
+    assert_eq!(e[0].code, "pattern");
+    assert_eq!(crate::surface::picture_kind(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+}

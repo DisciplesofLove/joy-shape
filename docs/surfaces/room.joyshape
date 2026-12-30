@@ -1,0 +1,31 @@
+units mm
+material bricks color #a4513b pattern brick
+material floor color #b07a45 pattern planks
+material tile color #e8e4dc pattern tiles scale 200
+material marble color #eeeae4 pattern marble
+material glass color #cfe6f2 clear 0.85 rough 0.05
+material art color white image "sunset.png" fit
+material frame color walnut
+material grass color #4f8a3c pattern grass
+material cloth color #3f5f8a pattern fabric
+
+part wall in bricks
+  block 2000 200 1500 move 0 300 750
+part ground in floor
+  block 2000 1200 40 move 0 -200 -20
+part stair in tile
+  block 600 400 120 move -600 -400 60
+part plinth in marble
+  block 400 400 600 move 600 -300 300
+part vase in glass
+  cylinder radius 120 height 400 move 600 -300 800
+  hollow 6 open top
+part picture in art
+  block 640 20 480 move 0 190 900
+part frame in frame
+  block 700 30 540 move 0 200 900
+  subtract block 640 40 480 move 0 190 900
+part lawn in grass
+  block 600 400 30 move -600 100 15
+part cushion in cloth
+  ellipsoid 500 350 160 move -600 -400 190

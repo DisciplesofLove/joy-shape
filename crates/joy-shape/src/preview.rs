@@ -56,7 +56,7 @@ struct Canvas {
 }
 
 impl Canvas {
-    fn tri(&mut self, p: [[f32; 3]; 3], c: [[f32; 3]; 3], ox: usize, oy: usize, cw: usize, ch: usize) {
+    fn tri(&mut self, p: [[f32; 3]; 3], paint: &Paint, ox: usize, oy: usize, cw: usize, ch: usize) {
         let minx = p.iter().map(|q| q[0]).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
         let maxx = (p.iter().map(|q| q[0]).fold(f32::MIN, f32::max).ceil() as usize).min(cw.saturating_sub(1));
         let miny = p.iter().map(|q| q[1]).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
@@ -76,16 +76,48 @@ impl Canvas {
                 let z = w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2];
                 let i = (oy + y) * self.w + ox + x;
                 if z > self.depth[i] {
-                    self.depth[i] = z;
-                    self.rgb[i] = [0, 1, 2].map(|k| w0 * c[0][k] + w1 * c[1][k] + w2 * c[2][k]);
+                    let lit = w0 * paint.light[0] + w1 * paint.light[1] + w2 * paint.light[2];
+                    let colour = match paint.tex {
+                        Some((t, uv)) => {
+                            let u = w0 as f64 * uv[0][0] + w1 as f64 * uv[1][0] + w2 as f64 * uv[2][0];
+                            let v = w0 as f64 * uv[0][1] + w1 as f64 * uv[1][1] + w2 as f64 * uv[2][1];
+                            t.at(u, v)
+                        }
+                        None => paint.base,
+                    };
+                    let c = colour.map(|x| (x * lit).min(1.0));
+                    if paint.alpha < 1.0 {
+                        // Glass: what is behind shows through; it doesn't hide later parts.
+                        let a = paint.alpha;
+                        let behind = self.rgb[i];
+                        self.rgb[i] = [0, 1, 2].map(|k| behind[k] * (1.0 - a) + (c[k] + 0.15 * (1.0 - a)).min(1.0) * a);
+                    } else {
+                        self.depth[i] = z;
+                        self.rgb[i] = c;
+                    }
                 }
             }
         }
     }
 }
 
+/// How to colour one triangle: light at each corner, and either a flat
+/// colour or a picture with its coordinates at each corner.
+struct Paint<'a> {
+    light: [f32; 3],
+    base: [f32; 3],
+    tex: Option<(&'a crate::surface::Texture, [[f64; 2]; 3])>,
+    alpha: f32,
+}
+
 /// A PNG of the model: `size` pixels square, four views, or one when `view` is given.
 pub fn png(model: &Model, size: u32, view: Option<View>) -> Vec<u8> {
+    png_with(model, size, view, &crate::Pictures::new())
+}
+
+/// [`png`] with the owner's pictures the shape names, so picture surfaces
+/// show (PNG pictures; a JPEG shows as the material's colour).
+pub fn png_with(model: &Model, size: u32, view: Option<View>, pictures: &crate::Pictures) -> Vec<u8> {
     let size = size.clamp(64, 2048) as usize;
     let ss = 2; // drawn at twice the size, then averaged down
     let big = size * ss;
@@ -120,28 +152,34 @@ pub fn png(model: &Model, size: u32, view: Option<View>) -> Vec<u8> {
         let scale = (cell as f64 * 0.84) / span;
         let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
         let light = norm([0.35, 0.55, 0.75]);
-        for p in &model.parts {
+        // Solid parts first, then glass over them.
+        let mut order: Vec<&crate::Part> = model.parts.iter().collect();
+        order.sort_by(|a, b| (a.material.clear > 0.0).cmp(&(b.material.clear > 0.0)));
+        for p in order {
             let base = p.material.color;
             let corners = crate::mesh::corner_normals(&p.mesh, p.smooth, 60.0);
-            for (t, cn) in p.mesh.tri.iter().zip(&corners) {
+            let tex = crate::surface::texture_of(&p.material, pictures);
+            let uvs = tex.as_ref().and_then(|_| crate::surface::corner_uvs(&p.mesh, &p.material.surface));
+            let alpha = 1.0 - 0.7 * p.material.clear;
+            for (ti, (t, cn)) in p.mesh.tri.iter().zip(&corners).enumerate() {
                 let [a, b, c] = t.map(|i| p.mesh.pos[i as usize]);
                 let n = norm(cross(sub(b, a), sub(c, a)));
                 let facing = dot(n, toward);
                 if facing <= 0.0 {
                     continue;
                 }
-                let shade = |n: V3| {
+                let lit = |n: V3| {
                     let vn = [dot(n, right), dot(n, up), dot(n, toward)];
-                    let lit = 0.38 + 0.62 * dot(vn, light).max(0.0) + 0.12 * (p.material.metal as f64) * dot(vn, light).max(0.0).powi(8);
-                    base.map(|c| (c * lit as f32).min(1.0))
+                    (0.38 + 0.62 * dot(vn, light).max(0.0) + 0.12 * (p.material.metal as f64) * dot(vn, light).max(0.0).powi(8)) as f32
                 };
-                let col = [shade(cn[0]), shade(cn[1]), shade(cn[2])];
+                let light3 = [lit(cn[0]), lit(cn[1]), lit(cn[2])];
                 let scr = [a, b, c].map(|q| {
                     let x = (dot(q, right) - mid[0]) * scale + cell as f64 / 2.0;
                     let y = cell as f64 / 2.0 - (dot(q, up) - mid[1]) * scale;
                     [x as f32, y as f32, dot(q, toward) as f32]
                 });
-                cv.tri(scr, col, ox, oy, cell, cell);
+                let paint = Paint { light: light3, base, tex: tex.as_ref().zip(uvs.as_ref().map(|u| u[ti])), alpha };
+                cv.tri(scr, &paint, ox, oy, cell, cell);
             }
         }
         // A thin frame between views.

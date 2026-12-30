@@ -23,6 +23,7 @@ pub mod more;
 pub mod pick;
 pub mod prims;
 pub mod soft;
+pub mod surface;
 pub mod text;
 
 use anyhow::{bail, Context, Result};
@@ -56,7 +57,8 @@ impl std::fmt::Display for Problem {
     }
 }
 
-/// How a part looks: colour (sRGB 0..1), metal, roughness, glow.
+/// How a part looks: colour (sRGB 0..1), metal, roughness, glow, how
+/// clear it is (glass), and what is laid on its surface.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Material {
     pub name: String,
@@ -64,11 +66,46 @@ pub struct Material {
     pub metal: f32,
     pub rough: f32,
     pub glow: f32,
+    /// 0 is solid, 1 is clear glass (light passes through).
+    #[serde(default)]
+    pub clear: f32,
+    #[serde(default)]
+    pub surface: Surface,
+}
+
+/// What is laid on a material's surface.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Surface {
+    #[default]
+    Plain,
+    /// A built-in pattern ([`surface::PATTERNS`]) in the material's colour,
+    /// repeating every `tile` file units.
+    Pattern { name: String, tile: f64 },
+    /// One of the owner's pictures, by file name. `tile` 0 stretches it once
+    /// over the part, seen from the front, top or side it faces most.
+    Picture { file: String, tile: f64 },
 }
 
 impl Default for Material {
     fn default() -> Self {
-        Material { name: "default".into(), color: [0.78, 0.8, 0.83], metal: 0.0, rough: 0.6, glow: 0.0 }
+        Material { name: "default".into(), color: [0.78, 0.8, 0.83], metal: 0.0, rough: 0.6, glow: 0.0, clear: 0.0, surface: Surface::Plain }
+    }
+}
+
+/// The owner's pictures a shape names, by the name the shape uses, as file
+/// bytes (PNG or JPEG). The engine never opens files itself.
+pub type Pictures = std::collections::HashMap<String, Vec<u8>>;
+
+impl Model {
+    /// The picture files the shape's materials name (to read before export).
+    pub fn picture_files(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.parts.iter().filter_map(|p| match &p.material.surface {
+            Surface::Picture { file, .. } => Some(file.clone()),
+            _ => None,
+        }).collect();
+        v.sort();
+        v.dedup();
+        v
     }
 }
 
@@ -347,6 +384,12 @@ TOP LINES
   detail low                     (low | normal | high: how many sides round things get; low for phones and Joy OS)
   let wall = 2.5                 (a named value; use it as wall, or wall*2, or (wall + 1))
   material steel color #9aa0a6 metal 0.9 rough 0.35 glow 0
+     + clear 0.9                  (glass: 0 solid .. 1 clear)
+     + pattern P [scale S]        (a repeating surface in the colour; S = one repeat in file units)
+                                  P: wood planks brick tiles marble stone grass fabric checker stripes
+     + image "file.png" [fit | scale S]  (one of your own pictures, PNG or JPEG next to the shape file;
+                                  fit stretches it once over each side; for a poster, a label or a screen,
+                                  make a thin block part in that material)
   part NAME [in MATERIAL]        (its lines are indented under it)
 
 A PART'S LINES (in order; the first shape makes the body)
