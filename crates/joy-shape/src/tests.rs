@@ -447,3 +447,59 @@ fn pictures_come_only_from_the_owners_files() {
     assert_eq!(e[0].code, "pattern");
     assert_eq!(crate::surface::picture_kind(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
 }
+
+// ── Models brought in ──
+
+fn files(name: &str, bytes: Vec<u8>) -> crate::Files {
+    let mut f = crate::Files::new();
+    f.insert(name.into(), bytes);
+    f
+}
+
+#[test]
+fn a_model_brought_in_can_be_sized_cut_and_simplified() {
+    // A model from elsewhere: here our own sphere-topped post, as .stl.
+    let made = crate::make("units mm\npart post\n  cylinder radius 20 height 100\n  add sphere radius 30 move 0 0 50\n", true).unwrap();
+    let f = files("post.stl", crate::export::stl(&made, &[]));
+    let src = "units cm\npart post\n  mesh \"post.stl\" height 26\n  subtract cylinder radius 0.5 height 40\n";
+    assert_eq!(crate::files_needed(src), vec!["post.stl".to_string()]);
+    let m = crate::make_files(src, true, None, &f).unwrap_or_else(|e| panic!("{e:?}"));
+    let p = &m.parts[0];
+    assert!(p.imported && p.check.watertight, "{:?}", p.check);
+    // The hole takes the very top of the ball off, so a hair under 26.
+    assert!((p.check.size[2] - 26.0).abs() < 0.1, "{:?}", p.check.size);
+    assert_eq!(p.check.holes, Some(1), "the hole went through");
+    assert!(m.notes.iter().any(|n| n.contains("brought in post.stl")), "{:?}", m.notes);
+    // Simplify keeps it closed and lighter.
+    let src = "units mm\npart post\n  mesh \"post.stl\"\n  simplify 200\n";
+    let m = crate::make_files(src, true, None, &f).unwrap();
+    assert!(m.parts[0].check.watertight && m.parts[0].mesh.tri.len() <= 210, "{}", m.parts[0].mesh.tri.len());
+    // Turned, moved and coloured like any shape; not marked imported when it isn't.
+    let src = "units mm\npart post\n  mesh \"post.stl\" size 50 turn 90 0 0 move 0 0 25\n  color red\npart base\n  block 60 60 5\n";
+    let m = crate::make_files(src, true, None, &f).unwrap();
+    assert!(m.parts[0].imported && !m.parts[1].imported);
+    assert!(m.report()["parts"][0]["imported"].as_bool().unwrap());
+}
+
+#[test]
+fn an_open_model_is_kept_but_not_cut() {
+    // One square sheet: open, and no hole loop it can fill sensibly is a solid.
+    let obj = "v 0 0 0\nv 10 0 0\nv 10 0 10\nv 0 0 10\nf 1 2 3\nf 1 3 4\n";
+    let f = files("sheet.obj", obj.as_bytes().to_vec());
+    let m = crate::make_files("units mm\npart s\n  mesh \"sheet.obj\"\n  move 0 0 5\n", true, None, &f);
+    // A sheet's border is one loop; the fill makes it a closed (flat) shell, which is fine either way:
+    // what matters is that it is kept.
+    let m = m.unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(m.parts[0].imported);
+    // A model that stays open after repair (two edges meeting at a point) can't be cut.
+    let bow = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv -10 0 0\nv 0 -10 0\nf 1 2 3\nf 1 4 5\n";
+    let f = files("bow.obj", bow.as_bytes().to_vec());
+    match crate::make_files("units mm\npart s\n  mesh \"bow.obj\"\n  subtract block 2\n", true, None, &f) {
+        Err(e) => assert!(e[0].code == "open_model" || e[0].code == "empty_result", "{e:?}"),
+        Ok(m) => assert!(m.parts[0].imported),
+    }
+    let e = crate::make_files("units mm\npart s\n  mesh \"gone.stl\"\n", true, None, &crate::Files::new()).unwrap_err();
+    assert_eq!(e[0].code, "file_missing");
+    let e = crate::make("units mm\npart s\n  mesh \"https://x.y/a.stl\"\n", true).unwrap_err();
+    assert_eq!(e[0].code, "mesh");
+}

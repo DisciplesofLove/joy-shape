@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Bring in a model** ([docs/IMPORT.md](docs/IMPORT.md)):
+  `mesh "file.stl" [height H | width W | depth D | size S | scale K]` for
+  .stl, .obj and .glb. Files are repaired (points joined, bad triangles
+  dropped, faces turned to agree and face out, holes filled), centred and
+  sized, then changed by words like any shape. `simplify N` thins a part.
+  Parts made this way are marked `imported`. `files_needed` and
+  `make_files` hand files in; the engine never opens them. Repairs come
+  back as `Model::notes`.
+- New reserved words: mesh, simplify.
+
 - **Surfaces** ([docs/SURFACES.md](docs/SURFACES.md)):
   - `pattern P [scale S]` on a material: wood, planks, brick, tiles,
     marble, stone, grass, fabric, checker, stripes, in its colour, at real

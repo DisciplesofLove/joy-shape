@@ -24,6 +24,7 @@ pub mod pick;
 pub mod prims;
 pub mod soft;
 pub mod surface;
+pub mod import;
 pub mod text;
 
 use anyhow::{bail, Context, Result};
@@ -96,6 +97,48 @@ impl Default for Material {
 /// bytes (PNG or JPEG). The engine never opens files itself.
 pub type Pictures = std::collections::HashMap<String, Vec<u8>>;
 
+/// Files a shape names (models brought in with `mesh`, pictures), by name.
+pub type Files = Pictures;
+
+/// Every file name a shape names (models and pictures), to read before
+/// [`make_files`] and export. Text that doesn't parse names none.
+pub fn files_needed(src: &str) -> Vec<String> {
+    let Ok(lines) = lang::parse(src) else { return vec![] };
+    let mut v = vec![];
+    for l in &lines {
+        match l {
+            lang::Line::Material(_, items, _) => {
+                let mut it = items.iter();
+                while let Some(i) = it.next() {
+                    if matches!(i, lang::Item::Word(w, _) if w == "image") {
+                        if let Some(lang::Item::Text(f, _)) = it.next() {
+                            v.push(f.clone());
+                        }
+                    }
+                }
+            }
+            lang::Line::Part { steps, .. } => {
+                for s in steps {
+                    let items: &[lang::Item] = if s.verb == "mesh" {
+                        &s.items
+                    } else if matches!(s.items.first(), Some(lang::Item::Word(w, _)) if w == "mesh") {
+                        &s.items[1..]
+                    } else {
+                        &[]
+                    };
+                    if let Some(lang::Item::Text(f, _)) = items.first() {
+                        v.push(f.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
 impl Model {
     /// The picture files the shape's materials name (to read before export).
     pub fn picture_files(&self) -> Vec<String> {
@@ -118,6 +161,9 @@ pub struct Part {
     pub line: usize,
     /// Soft parts are drawn with smooth shading (normals shared across faces).
     pub smooth: bool,
+    /// Made from a model someone brought in (not designed here): an app
+    /// should say so, and not offer it for sale as its owner's own design.
+    pub imported: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -126,6 +172,8 @@ pub struct Model {
     pub parts: Vec<Part>,
     /// Problems with the solids that `strict` would have refused.
     pub warnings: Vec<Problem>,
+    /// What was done that isn't a problem (a repaired import, a simplify).
+    pub notes: Vec<String>,
     pub millis: f64,
 }
 
@@ -166,21 +214,30 @@ pub fn make(src: &str, strict: bool) -> std::result::Result<Model, Vec<Problem>>
 
 /// [`make`] with the detail chosen from outside the file.
 pub fn make_with(src: &str, strict: bool, detail: Option<Detail>) -> std::result::Result<Model, Vec<Problem>> {
+    make_files(src, strict, detail, &Files::new())
+}
+
+/// [`make_with`] with the files the shape names ([`files_needed`]): models
+/// brought in with `mesh "file.stl"`. The engine never opens files itself.
+pub fn make_files(src: &str, strict: bool, detail: Option<Detail>, files: &Files) -> std::result::Result<Model, Vec<Problem>> {
     let started = std::time::Instant::now();
     let lines = lang::parse(src)?;
-    let built = eval::build_with(&lines, detail.map(Detail::factor))?;
+    let built = eval::build_files(&lines, detail.map(Detail::factor), files)?;
+    let imported = built.imported.clone();
     let tol = built.eps * 10.0;
     let mut parts = vec![];
     let mut issues = vec![];
     for (name, material, polys, pos, smooth) in built.parts {
-        let (fans, planes) = mesh::weld_planes(&polys, tol);
+        let raw = imported.iter().any(|(n, _, raw)| n == &name && *raw);
+        let (fans, planes) = mesh::weld_planes_with(&polys, tol, !raw);
         let first = mesh::check(&fans);
         // Fewer triangles on flat faces, kept only if the solid is unchanged.
         let merged = flat::merge(&fans, &planes, tol);
         let again = mesh::check(&merged);
         let same = again.watertight && (again.volume - first.volume).abs() <= 1e-6 * first.volume.abs().max(1e-12);
         let (m, check) = if same || !first.watertight && again.watertight { (merged, again) } else { (fans, first) };
-        if !check.watertight {
+        let open_import = imported.iter().any(|(n, closed, _)| n == &name && !closed);
+        if !check.watertight && !open_import {
             let at = check.first_crack.map(|p| format!(" near ({:.3}, {:.3}, {:.3})", p[0], p[1], p[2])).unwrap_or_default();
             let what = if check.open_edges > 0 {
                 format!("part '{name}' is not closed: {} open edges{at}", check.open_edges)
@@ -189,14 +246,22 @@ pub fn make_with(src: &str, strict: bool, detail: Option<Detail>) -> std::result
             } else {
                 format!("part '{name}' is inside out or empty")
             };
+            let brought = imported.iter().any(|(n, ..)| n == &name);
+            if brought {
+                issues.push(Problem::at(pos, "not_watertight", what, "Cutting a dense model brought in can leave cracks. Put simplify 3000 (or fewer) right after its mesh line, then cut."));
+                parts.push(Part { name, material, mesh: m, check, line: pos.line, smooth: true, imported: true });
+                continue;
+            }
             issues.push(Problem::at(pos, "not_watertight", what, "This usually comes from faces that exactly touch. Make a cutting shape a little longer so it passes right through (add 0.1 to its height), and let added shapes overlap a little instead of meeting face to face."));
         }
-        parts.push(Part { name, material, mesh: m, check, line: pos.line, smooth });
+        let imported = imported.iter().any(|(n, ..)| n == &name);
+        // Models brought in are drawn smooth too; edges sharper than 60° stay sharp.
+        parts.push(Part { name, material, mesh: m, check, line: pos.line, smooth: smooth || imported, imported });
     }
     if strict && !issues.is_empty() {
         return Err(issues);
     }
-    Ok(Model { unit: built.unit, parts, warnings: issues, millis: started.elapsed().as_secs_f64() * 1000.0 })
+    Ok(Model { unit: built.unit, parts, warnings: issues, notes: built.notes, millis: started.elapsed().as_secs_f64() * 1000.0 })
 }
 
 impl Model {
@@ -207,10 +272,12 @@ impl Model {
         json!({
             "units": self.unit.name(),
             "millis": (self.millis * 10.0).round() / 10.0,
+            "notes": self.notes,
             "parts": self.parts.iter().map(|p| json!({
                 "name": p.name,
                 "material": p.material.name,
                 "watertight": p.check.watertight,
+                "imported": p.imported,
                 "holes": p.check.holes,
                 "pieces": p.check.pieces,
                 "volume": (p.check.volume * 1000.0).round() / 1000.0,
@@ -269,7 +336,12 @@ pub fn ok_id(id: &str) -> bool {
 /// Makes the shape and keeps it: the text, a .glb, a preview and a report,
 /// in `<data>/shapes/<id>/`. An existing id is replaced.
 pub fn save(data_dir: &Path, name: &str, src: &str, strict: bool) -> std::result::Result<(Saved, Model), Vec<Problem>> {
-    let model = make(src, strict)?;
+    save_with(data_dir, name, src, strict, &Files::new())
+}
+
+/// [`save`] with the files the shape names (models brought in, pictures).
+pub fn save_with(data_dir: &Path, name: &str, src: &str, strict: bool, files: &Files) -> std::result::Result<(Saved, Model), Vec<Problem>> {
+    let model = make_files(src, strict, None, files)?;
     let fail = |e: anyhow::Error| vec![Problem { line: 0, col: 0, code: "save_failed", message: format!("{e:#}"), hint: "Check the data folder can be written.".into() }];
     let id = slug(name);
     let folder = shapes_dir(data_dir).join(&id);
@@ -287,8 +359,8 @@ pub fn save(data_dir: &Path, name: &str, src: &str, strict: bool) -> std::result
             made_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0),
         };
         std::fs::write(&s.source, src)?;
-        std::fs::write(&s.glb, export::glb(&model, &[]))?;
-        std::fs::write(&s.preview, preview::png(&model, 512, None))?;
+        std::fs::write(&s.glb, export::glb_with(&model, &[], files))?;
+        std::fs::write(&s.preview, preview::png_with(&model, 512, None, files))?;
         std::fs::write(folder.join("report.json"), serde_json::to_vec_pretty(&model.report())?)?;
         std::fs::write(folder.join("shape.json"), serde_json::to_vec_pretty(&s)?)?;
         Ok(s)
@@ -418,6 +490,14 @@ SHAPES (all centred on 0,0,0; z is up)
   sweep OUTLINE path (x,y,z) (x,y,z) ...      (an outline carried along a path; bends at the points)
   text "Words" size S height H [font bold|regular] [left|right]  (3D letters; baseline at y 0, centred)
   OUTLINE is one of: circle R | rect W D | ngon N R | outline (x,y) (x,y) ...
+
+MODELS YOU BRING IN
+  mesh "file.stl" [height H | width W | depth D | size S | scale K]   (.stl, .obj or .glb of your own, next to the
+                                 shape file; repaired, centred on 0,0,0 and sized keeping its proportions; STL and OBJ
+                                 are read as millimetres, .glb as metres)
+  simplify N                     (thins the part so far to about N triangles; do it before cutting a dense model)
+  Then move, turn, scale, mirror, color, add, subtract and intersect work on it like any shape. A model that is
+  not closed can be moved, turned, scaled and coloured but not cut. Parts made this way are marked imported.
 
 SOFT SHAPES AND STEPS (for living, natural and soft things: animals, people, plants, cushions, clouds)
   ellipsoid W D H                (an egg or a body; or width/depth/height words)

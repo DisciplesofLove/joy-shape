@@ -144,6 +144,20 @@ pub fn weld(polys: &[Poly], tol: f64) -> TriMesh {
 
 /// [`weld`], also giving each triangle's plane (normal, offset).
 pub fn weld_planes(polys: &[Poly], tol: f64) -> (TriMesh, Vec<(V3, f64)>) {
+    weld_planes_with(polys, tol, true)
+}
+
+/// [`weld`] without splitting edges at points that lie on them: for a model
+/// brought in, whose triangles already share their points, and whose
+/// separate pieces may pass through each other (a point of one piece lying
+/// on an edge of another is not a crack to mend).
+pub fn weld_plain(polys: &[Poly], tol: f64) -> TriMesh {
+    weld_planes_with(polys, tol, false).0
+}
+
+/// [`weld_planes`], choosing whether T-junctions (points on other faces'
+/// edges, as booleans leave them) are mended.
+pub fn weld_planes_with(polys: &[Poly], tol: f64, mend: bool) -> (TriMesh, Vec<(V3, f64)>) {
     let cell = (tol * 64.0).max(1e-12);
     let mut w = Welder { cell, tol, grid: HashMap::new(), pos: vec![] };
     let mut faces: Vec<(Vec<u32>, V3, f64)> = vec![];
@@ -184,7 +198,7 @@ pub fn weld_planes(polys: &[Poly], tol: f64) -> (TriMesh, Vec<(V3, f64)>) {
             let (a, b) = (ids[k], ids[(k + 1) % ids.len()]);
             ring.push(a);
             let key = (a.min(b), a.max(b));
-            let mid = cache.entry(key).or_insert_with(|| on_edge(out.pos[key.0 as usize], out.pos[key.1 as usize], &out.pos, &egrid, ecell, tol, key.0, key.1)).clone();
+            let mid = if mend { cache.entry(key).or_insert_with(|| on_edge(out.pos[key.0 as usize], out.pos[key.1 as usize], &out.pos, &egrid, ecell, tol, key.0, key.1)).clone() } else { vec![] };
             if !mid.is_empty() {
                 extra = true;
                 if a == key.0 {

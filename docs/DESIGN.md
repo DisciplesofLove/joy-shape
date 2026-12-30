@@ -225,6 +225,9 @@ the flat merge.
 * **Surfaces (0.3, branch claude/surfaces):** ten built-in patterns, the
   owner's own pictures and glass on materials, with texture coordinates in
   the .glb and in the preview. See [SURFACES.md](SURFACES.md).
+* **Bringing in models (0.3, branch claude/import-models):** .stl, .obj and
+  .glb read, repaired and changed by words; `simplify N`; parts marked
+  imported. See [IMPORT.md](IMPORT.md).
 * **Still to do:** rounding inside corners, and picking holes ("the holes")
   and curved faces.
 * **v3:** `.3mf` (colours and units for printers) and `.step` export, print
