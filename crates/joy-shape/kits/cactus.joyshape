@@ -1,0 +1,33 @@
+// kit: cactus
+// about: a cactus in a pot: a tall ribbed column with two arms bending up, a pink flower on top, standing in a clay pot
+// words: cactus cacti saguaro succulent
+units mm
+let tall = 400        // knob 60..3000 how tall, pot and all
+let k = tall/400
+material cactus color #4f8f4a rough 0.8
+material flower color #f06b9b rough 0.6
+material pot color #c2683e rough 0.85
+material soil color #4a3426 rough 1
+
+part pot in pot
+  cone radius 70 top 85 height 110 move 0 0 55
+  subtract cylinder radius 72 height 40 move 0 0 112
+  scale k
+
+part soil in soil
+  cylinder radius 74 height 10 move 0 0 100
+  scale k
+
+part cactus in cactus
+  capsule radius 38 from (0, 0, 95) to (0, 0, 350)
+  add tube radius 22 path (30, 0, 190) (75, 0, 200) (82, 0, 260) (80, 0, 290) blend 14
+  add tube radius 19 path (-30, 0, 230) (-68, 0, 236) (-74, 0, 280) (-72, 0, 300) blend 14
+  scale k
+
+part flower in flower
+  sphere radius 14 move 0 0 392
+  add sphere radius 9 move 12 0 386 blend 4
+  add sphere radius 9 move -12 0 386 blend 4
+  add sphere radius 9 move 0 12 386 blend 4
+  add sphere radius 9 move 0 -12 386 blend 4
+  scale k

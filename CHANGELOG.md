@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **16 more kits, 64 in all:** rabbit, horse, elephant, dinosaur, dragon,
+  flyingbird (a bird in flight), butterfly, cactus, palm, rose, snowman,
+  robot, boat, plane, guitar and snail. Animals have simple friendly faces
+  (eyes, nose, ears as parts). Each passes the strict check at six knob
+  settings. Previews: `docs/kits/character-kits.png`.
+- **Waving:** the teddy and figure kits have a `wave` knob (0 to 1) that
+  raises the right paw or hand.
+
 - **Cut to fit a printer** ([docs/SPLIT.md](docs/SPLIT.md)): `split::split_to_fit`
   and the CLI's `--split-for WxDxH` (`--no-pegs` for plain cuts) cut parts
   bigger than a bed into the fewest pieces that fit, with pegs and holes

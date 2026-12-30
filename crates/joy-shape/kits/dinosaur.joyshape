@@ -1,0 +1,29 @@
+// kit: dinosaur
+// about: a friendly long-necked dinosaur: a big body, four sturdy legs, a long neck with a small smiling head, a long tail and plates down its back
+// words: dinosaur dino brontosaurus diplodocus sauropod
+units mm
+let long = 1200       // knob 150..8000 how long, nose to tail
+let k = long/1200
+material skin color #6fae5a rough 0.85
+material plates color #e9a23b rough 0.7
+material eyes color #111111 rough 0.2
+
+part dinosaur in skin
+  ellipsoid 520 300 300 move 0 0 360
+  add capsule radius 55 from (140, 90, 330) to (150, 100, 45) blend 40
+  add capsule radius 55 from (140, -90, 330) to (150, -100, 45) blend 40
+  add capsule radius 58 from (-140, 90, 330) to (-150, 100, 45) blend 40
+  add capsule radius 58 from (-140, -90, 330) to (-150, -100, 45) blend 40
+  add tube radius 80 to 38 path (200, 0, 440) (320, 0, 620) (380, 0, 760) blend 50
+  add ellipsoid 150 90 80 move 430 0 790 blend 35
+  add tube radius 85 to 8 path (-220, 0, 380) (-400, 0, 300) (-560, 0, 220) (-640, 0, 180) blend 50
+  scale k
+
+part plates in plates
+  cone radius 32 top 4 height 60 at (-200, 0, 505) (-80, 0, 520) (40, 0, 515) (160, 0, 490)
+  scale k
+
+part eyes in eyes
+  sphere radius 12 move 470 36 815
+  add sphere radius 12 move 470 -36 815
+  scale k

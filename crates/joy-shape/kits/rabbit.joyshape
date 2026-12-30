@@ -1,0 +1,40 @@
+// kit: rabbit
+// about: a sitting rabbit: a round body, a head with long upright ears, big back feet, a puff of a tail and a friendly face
+// words: rabbit bunny hare bunnies
+units mm
+let tall = 300        // knob 80..1200 how tall it sits, ears and all
+let k = tall/300
+material fur color #d9d4cc rough 0.95
+material ears color #e8a9b4 rough 0.9
+material eyes color #1b1410 rough 0.3
+material nose color #d9798c rough 0.5
+material tail color #fbfaf7 rough 1
+
+part rabbit in fur
+  ellipsoid 130 120 140 move 0 0 70
+  add sphere radius 48 move 0 -38 160 blend 30
+  add capsule radius 14 from (18, -30, 195) to (26, -24, 290) blend 8
+  add capsule radius 14 from (-18, -30, 195) to (-26, -24, 290) blend 8
+  add ellipsoid 46 100 34 move 40 -40 17 blend 14
+  add ellipsoid 46 100 34 move -40 -40 17 blend 14
+  add capsule radius 12 from (24, -48, 95) to (22, -70, 22) blend 10
+  add capsule radius 12 from (-24, -48, 95) to (-22, -70, 22) blend 10
+  scale k
+
+part ears in ears
+  ellipsoid 12 6 70 move 24 -38 245
+  add ellipsoid 12 6 70 move -24 -38 245
+  scale k
+
+part tail in tail
+  sphere radius 24 move 0 62 50
+  scale k
+
+part eyes in eyes
+  sphere radius 7 move 22 -76 172
+  add sphere radius 7 move -22 -76 172
+  scale k
+
+part nose in nose
+  sphere radius 7 move 0 -86 155
+  scale k

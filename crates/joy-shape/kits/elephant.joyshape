@@ -1,0 +1,36 @@
+// kit: elephant
+// about: a standing elephant: a big round body, four thick legs, big flat ears, a curling trunk, tusks and a little tail
+// words: elephant elephants jumbo mammoth
+units mm
+let tall = 800        // knob 100..4000 how tall at the back
+let k = tall/800
+material skin color #8e8f96 rough 0.95
+material ears color #9c9ca3 rough 0.95
+material tusk color #f4efe1 rough 0.4
+material eyes color #111111 rough 0.2
+
+part elephant in skin
+  ellipsoid 700 480 460 move 0 0 520
+  add capsule radius 85 from (200, 130, 450) to (210, 140, 70) blend 50
+  add capsule radius 85 from (200, -130, 450) to (210, -140, 70) blend 50
+  add capsule radius 85 from (-210, 130, 450) to (-220, 140, 70) blend 50
+  add capsule radius 85 from (-210, -130, 450) to (-220, -140, 70) blend 50
+  add sphere radius 190 move 360 0 650 blend 90
+  add tube radius 55 to 22 path (500, 0, 640) (580, 0, 470) (590, 0, 300) (630, 0, 200) blend 40
+  add tube radius 14 to 6 path (-340, 0, 560) (-390, 0, 470) (-395, 0, 400) blend 10
+  scale k
+
+part ears in ears
+  ellipsoid 60 220 230 move 330 190 680 turn 0 0 20
+  add ellipsoid 60 220 230 move 330 -190 680 turn 0 0 -20
+  scale k
+
+part tusks in tusk
+  tube radius 18 to 6 path (480, 80, 560) (560, 95, 480) (620, 90, 470)
+  add tube radius 18 to 6 path (480, -80, 560) (560, -95, 480) (620, -90, 470)
+  scale k
+
+part eyes in eyes
+  sphere radius 14 move 500 95 720
+  add sphere radius 14 move 500 -95 720
+  scale k

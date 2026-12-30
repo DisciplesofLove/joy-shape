@@ -66,6 +66,22 @@ const FILES: &[&str] = &[
     include_str!("../kits/mushroom.joyshape"),
     include_str!("../kits/cloud.joyshape"),
     include_str!("../kits/figure.joyshape"),
+    include_str!("../kits/rabbit.joyshape"),
+    include_str!("../kits/horse.joyshape"),
+    include_str!("../kits/elephant.joyshape"),
+    include_str!("../kits/dinosaur.joyshape"),
+    include_str!("../kits/dragon.joyshape"),
+    include_str!("../kits/flyingbird.joyshape"),
+    include_str!("../kits/butterfly.joyshape"),
+    include_str!("../kits/cactus.joyshape"),
+    include_str!("../kits/palm.joyshape"),
+    include_str!("../kits/rose.joyshape"),
+    include_str!("../kits/snowman.joyshape"),
+    include_str!("../kits/robot.joyshape"),
+    include_str!("../kits/boat.joyshape"),
+    include_str!("../kits/plane.joyshape"),
+    include_str!("../kits/guitar.joyshape"),
+    include_str!("../kits/snail.joyshape"),
 ];
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -217,7 +233,7 @@ mod tests {
     #[test]
     fn every_kit_reads() {
         let kits = all();
-        assert_eq!(kits.len(), 48);
+        assert_eq!(kits.len(), 64);
         // Each word names one kit.
         let mut seen = std::collections::HashMap::new();
         for k in &kits {
@@ -237,6 +253,9 @@ mod tests {
         assert_eq!(find("shelves").unwrap().name, "bookcase");
         assert_eq!(find("Desk").unwrap().name, "desk");
         assert_eq!(find("couch").unwrap().name, "sofa");
+        assert_eq!(find("bunny").unwrap().name, "rabbit");
+        assert_eq!(find("seagull").unwrap().name, "flyingbird");
+        assert_eq!(find("sailboat").unwrap().name, "boat");
         assert!(find("spaceship").is_none());
     }
 
