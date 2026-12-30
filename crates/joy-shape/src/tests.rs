@@ -343,3 +343,54 @@ fn saved_shapes_are_links() {
     assert!(export_saved(dir.path(), "pipe-flange", Format::Glb, &["lid".into()], None, None).is_err());
     assert!(get(dir.path(), "../etc").is_none());
 }
+
+// ── Soft parts ──
+
+#[test]
+fn soft_parts_blend_and_stay_closed() {
+    let src = "units mm\npart toy\n  ellipsoid 60 40 50\n  add sphere radius 20 move 0 0 40 blend 8\n  add tube radius 6 to 3 path (20, 0, 0) (40, 0, -10) (50, -10, -20) blend 4\n  add capsule radius 5 from (-20, 0, 0) to (-40, 0, -20) blend 4\n";
+    let m = crate::make(src, true).unwrap();
+    let p = &m.parts[0];
+    assert!(p.check.watertight && p.smooth, "{:?}", p.check);
+    assert!(p.mesh.tri.len() <= 2600, "{}", p.mesh.tri.len());
+}
+
+#[test]
+fn a_hard_part_can_be_softened_bent_and_twisted() {
+    for step in ["soften 3", "bend 45", "twist 90"] {
+        let src = format!("units mm\npart bar\n  block 80 12 12\n  add cylinder radius 8 height 30 move 30 0 0\n  {step}\n");
+        let m = crate::make(&src, true).unwrap_or_else(|p| panic!("{step}: {p:?}"));
+        assert!(m.parts[0].check.watertight && m.parts[0].smooth, "{step}");
+    }
+    // Softened: the corner goes, the size stays about the same.
+    let m = crate::make("units mm\npart cube\n  block 40\n  soften 6\n", true).unwrap();
+    let xs: Vec<f64> = m.parts[0].mesh.pos.iter().map(|p| p[0]).collect();
+    let wide = xs.iter().cloned().fold(f64::MIN, f64::max) - xs.iter().cloned().fold(f64::MAX, f64::min);
+    assert!((wide - 40.0).abs() < 2.5, "{wide}");
+    let corner = m.parts[0].mesh.pos.iter().map(|p| p[0] + p[1] + p[2]).fold(f64::MIN, f64::max);
+    assert!(corner < 57.0, "the corner was rounded off: {corner}");
+}
+
+#[test]
+fn soft_steps_say_what_they_cannot_do() {
+    let e = crate::make("units mm\npart sign\n  text \"Hi\" size 20 height 3\n  soften 1\n", true).unwrap_err();
+    assert_eq!(e[0].code, "not_soft", "{e:?}");
+    let e = crate::make("units mm\npart blob\n  ellipsoid 30 20 20\n  add text \"Hi\" size 10 height 2\n", true).unwrap_err();
+    assert_eq!(e[0].code, "not_soft");
+    let e = crate::make("units mm\npart blob\n  ellipsoid 30 20 20\n  round all edges 2\n", true).unwrap_err();
+    assert_eq!(e[0].code, "not_hard");
+    let e = crate::make("units mm\npart blob\n  sphere radius 10\n  add sphere radius 5 move 10 0 0 blend\n", true).unwrap_err();
+    assert_eq!(e[0].code, "blend");
+    // Hard parts are unchanged: flat shaded, same triangles as before.
+    let m = crate::make("units mm\npart plate\n  block 40 30 4\n", true).unwrap();
+    assert!(!m.parts[0].smooth && m.parts[0].mesh.tri.len() == 12);
+}
+
+#[test]
+fn every_soft_kit_is_closed_and_smooth() {
+    for k in crate::kits::all().iter().filter(|k| ["teddy", "dog", "cat", "bird", "fish", "bush", "flower", "cushion", "beanbag", "mushroom", "cloud", "figure", "tree"].contains(&k.name.as_str())) {
+        let (src, _) = crate::kits::fill(k, &[], None).unwrap();
+        let m = crate::make(&src, true).unwrap_or_else(|p| panic!("{}: {p:?}", k.name));
+        assert!(m.parts.iter().any(|p| p.smooth), "{} has no soft part", k.name);
+    }
+}

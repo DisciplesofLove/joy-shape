@@ -87,6 +87,31 @@ impl Xf {
         Xf(out)
     }
 
+    /// The transform that undoes this one (the identity when it flattens space).
+    pub fn inverse(&self) -> Xf {
+        let m = self.0;
+        let a = [[m[0][0], m[0][1], m[0][2]], [m[1][0], m[1][1], m[1][2]], [m[2][0], m[2][1], m[2][2]]];
+        let det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+        if det.abs() < 1e-300 {
+            return Xf::ID;
+        }
+        let c = |r: usize, k: usize| {
+            let (r1, r2) = ((r + 1) % 3, (r + 2) % 3);
+            let (k1, k2) = ((k + 1) % 3, (k + 2) % 3);
+            a[r1][k1] * a[r2][k2] - a[r1][k2] * a[r2][k1]
+        };
+        let mut inv = [[0.0; 4]; 3];
+        for i in 0..3 {
+            for j in 0..3 {
+                inv[i][j] = c(j, i) / det;
+            }
+        }
+        for i in 0..3 {
+            inv[i][3] = -(0..3).map(|j| inv[i][j] * m[j][3]).sum::<f64>();
+        }
+        Xf(inv)
+    }
+
     pub fn point(&self, p: V3) -> V3 {
         let m = &self.0;
         [

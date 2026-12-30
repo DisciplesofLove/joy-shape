@@ -3,6 +3,7 @@
 use crate::csg::{self, Poly};
 use crate::geom::{Xf, V3};
 use crate::lang::{Expr, Item, Line, Pos, Step, Unit};
+use crate::soft::{self, Sdf};
 use crate::{more, pick, prims, text, Material, Problem};
 use std::collections::HashMap;
 
@@ -12,7 +13,8 @@ const MAX_SIDES: usize = 512;
 
 pub struct Built {
     pub unit: Unit,
-    pub parts: Vec<(String, Material, Vec<Poly>, Pos)>,
+    /// Name, material, polygons, where it starts, and whether it is soft (drawn smooth).
+    pub parts: Vec<(String, Material, Vec<Poly>, Pos, bool)>,
     /// Boolean tolerance in the file's units.
     pub eps: f64,
 }
@@ -214,8 +216,10 @@ fn positive(v: f64, what: &str, pos: Pos) -> R<f64> {
     }
 }
 
-const SHAPES: &[&str] = &["block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "thread", "loft", "sweep", "text"];
-const SHAPE_LIST: &str = "Shapes are block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep and text.";
+const SHAPES: &[&str] = &["block", "cylinder", "cone", "sphere", "torus", "prism", "revolve", "thread", "loft", "sweep", "text", "ellipsoid", "capsule", "tube", "lathe"];
+const SHAPE_LIST: &str = "Shapes are block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep and text, and the soft ones: ellipsoid, capsule, tube and lathe.";
+/// Shapes that only exist as soft (distance field) shapes.
+const SOFT_SHAPES: &[&str] = &["ellipsoid", "capsule", "tube", "lathe"];
 
 const PLACE: &[&str] = &["turn", "move", "around", "grid", "step", "at", "start"];
 
@@ -416,7 +420,17 @@ fn shape(env: &Env, verb: &str, items: &[Item], pos: Pos, eps: f64) -> R<Vec<Pol
         }
         _ => return Err(Problem::at(pos, "unknown_shape", format!("'{verb}' is not a shape"), SHAPE_LIST)),
     };
-    // Placement: turn, then move, then copies.
+    let places = placements(env, &pl, pos)?;
+    let mut out: Vec<Poly> = vec![];
+    for place in places {
+        let piece: Vec<Poly> = base.iter().filter_map(|p| p.transformed(&place)).collect();
+        out = if out.is_empty() { piece } else { csg::union(out, piece, eps) };
+    }
+    Ok(out)
+}
+
+/// Where a shape line puts its shape: turn, then move, then copies (around, grid, at).
+fn placements(env: &Env, pl: &Runs, pos: Pos) -> R<Vec<Xf>> {
     let mut m = Xf::ID;
     if let Some(t) = pl.triple(env, "turn")? {
         m = Xf::turn(t).then_after(m);
@@ -472,13 +486,7 @@ fn shape(env: &Env, verb: &str, items: &[Item], pos: Pos, eps: f64) -> R<Vec<Pol
     if copies.len() > MAX_COPIES {
         return Err(Problem::at(pos, "too_many_copies", format!("this line makes {} copies", copies.len()), &format!("Keep it to {MAX_COPIES} or fewer.")));
     }
-    let mut out: Vec<Poly> = vec![];
-    for c in copies {
-        let place = c.then_after(m);
-        let piece: Vec<Poly> = base.iter().filter_map(|p| p.transformed(&place)).collect();
-        out = if out.is_empty() { piece } else { csg::union(out, piece, eps) };
-    }
-    Ok(out)
+    Ok(copies.into_iter().map(|c| c.then_after(m)).collect())
 }
 
 pub fn named_color(w: &str) -> Option<[f32; 3]> {
@@ -554,7 +562,7 @@ fn apply(body: Vec<Poly>, m: Xf) -> Vec<Poly> {
     body.iter().filter_map(|p| p.transformed(&m)).collect()
 }
 
-fn step(env: &Env, body: Vec<Poly>, mat: &mut Material, s: &Step, eps: f64) -> R<Vec<Poly>> {
+fn hard_step(env: &Env, body: Vec<Poly>, mat: &mut Material, s: &Step, eps: f64) -> R<Vec<Poly>> {
     let pos = s.pos;
     let verb = s.verb.as_str();
     if SHAPES.contains(&verb) {
@@ -657,7 +665,7 @@ fn step(env: &Env, body: Vec<Poly>, mat: &mut Material, s: &Step, eps: f64) -> R
             }
             _ => Err(Problem::at(pos, "material_name", "material needs a name here".into(), "Write material steel (made by a material line at the top).")),
         },
-        _ => Err(Problem::at(pos, "unknown_step", format!("'{verb}' is not something a part can do"), "A part's lines are a shape (block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep, text), add, subtract, intersect, hollow, round, chamfer, move, turn, scale, mirror, color or material.")),
+        _ => Err(Problem::at(pos, "unknown_step", format!("'{verb}' is not something a part can do"), "A part's lines are a shape (block, cylinder, cone, sphere, torus, prism, revolve, thread, loft, sweep, text, ellipsoid, capsule, tube, lathe), add, subtract, intersect, hollow, round, chamfer, soften, bend, twist, move, turn, scale, mirror, color or material.")),
     }
 }
 
@@ -703,7 +711,7 @@ pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Prob
     for l in lines {
         let Line::Part { name, material, steps, pos } = l else { continue };
         seen_part = true;
-        if parts.iter().any(|(n, ..): &(String, Material, Vec<Poly>, Pos)| n == name) {
+        if parts.iter().any(|(n, ..): &(String, Material, Vec<Poly>, Pos, bool)| n == name) {
             problems.push(Problem::at(*pos, "same_name", format!("there are two parts named '{name}'"), "Give each part its own name."));
             continue;
         }
@@ -721,27 +729,33 @@ pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Prob
             problems.push(Problem::at(*pos, "empty_part", format!("part '{name}' has no lines"), "Indent its shape lines under it, like:  part base\\n  block 40 40 4"));
             continue;
         }
-        let mut body = vec![];
+        let mut b = Body::default();
         let mut failed = false;
         for s in steps {
-            match step(&env, body, &mut mat, s, eps) {
-                Ok(b) => body = b,
-                Err(p) => {
-                    problems.push(p);
-                    failed = true;
-                    body = vec![];
-                    break;
-                }
+            if let Err(p) = step(&env, &mut b, &mut mat, s, eps) {
+                problems.push(p);
+                failed = true;
+                break;
             }
         }
         if failed {
             continue;
         }
+        // A soft part becomes triangles here, once, at the file's detail.
+        let soft_part = b.soft;
+        let body = if b.soft {
+            match b.field.as_ref().and_then(|f| soft::mesh(f, soft_mesher(&env, f))) {
+                Some((pts, tris)) => soft::polys(&pts, &tris),
+                None => vec![],
+            }
+        } else {
+            b.polys
+        };
         if body.is_empty() {
             problems.push(Problem::at(*pos, "empty_result", format!("nothing is left of part '{name}'"), "A subtract or intersect took everything away: check the sizes and places of the shapes it uses."));
             continue;
         }
-        parts.push((name.clone(), mat, body, *pos));
+        parts.push((name.clone(), mat, body, *pos, soft_part));
     }
     let _ = seen_part;
     if parts.is_empty() && problems.is_empty() {
@@ -751,5 +765,422 @@ pub fn build_with(lines: &[Line], detail: Option<f64>) -> Result<Built, Vec<Prob
         Ok(Built { unit: env.unit, parts, eps })
     } else {
         Err(problems)
+    }
+}
+
+// ── Soft parts ──
+
+/// A part as it is built: hard polygons, and (while every step allows it) the
+/// same shape as a distance field, so it can still be blended or softened.
+#[derive(Default)]
+struct Body {
+    polys: Vec<Poly>,
+    field: Option<Sdf>,
+    /// Once soft, only the field is kept; it becomes triangles at the end.
+    soft: bool,
+    /// Why there's no field (for the problem's words).
+    why: Option<String>,
+}
+
+impl Body {
+    fn empty(&self) -> bool {
+        if self.soft {
+            self.field.is_none()
+        } else {
+            self.polys.is_empty()
+        }
+    }
+
+    /// The field, for a soft step; a problem when an earlier step can't be made soft.
+    fn field(&mut self, verb: &str, pos: Pos) -> R<Sdf> {
+        match self.field.take() {
+            Some(f) => Ok(f),
+            None => Err(Problem::at(
+                pos,
+                "not_soft",
+                format!("{verb} can't change this part: it has {}", self.why.clone().unwrap_or_else(|| "a shape that isn't soft".into())),
+                "Soft steps (blend, soften, bend, twist and the soft shapes) work on block, cylinder, cone, sphere, torus, prism and revolve. Put text, threads, lofts, sweeps and picked-edge rounding in a part of their own.",
+            )),
+        }
+    }
+}
+
+fn join(a: Sdf, b: Sdf, how: &str, k: f64) -> Sdf {
+    match how {
+        "subtract" => Sdf::Subtract(Box::new(a), Box::new(b), k),
+        "intersect" => Sdf::Intersect(Box::new(a), Box::new(b), k),
+        _ => Sdf::Union(Box::new(a), Box::new(b), k),
+    }
+}
+
+/// Takes "blend K" out of a shape line: the rest, and K (0 when there's none).
+fn blend_of(env: &Env, items: &[Item], pos: Pos) -> R<(Vec<Item>, f64)> {
+    let Some(at) = items.iter().position(|i| matches!(i, Item::Word(w, _) if w == "blend")) else { return Ok((items.to_vec(), 0.0)) };
+    let k = match items.get(at + 1) {
+        Some(Item::Value(e, p)) => env.value(e, *p)?,
+        _ => return Err(Problem::at(pos, "blend", "blend needs how far the shapes melt together".into(), "Write blend 4: a bigger number makes a softer, wider join.")),
+    };
+    if k < 0.0 {
+        return Err(Problem::at(pos, "blend", "blend can't be below 0".into(), "blend 0 is a plain join; blend 4 melts the shapes together."));
+    }
+    let mut rest = items.to_vec();
+    rest.drain(at..at + 2);
+    Ok((rest, k))
+}
+
+/// The grid and triangle budget for a soft part: fine enough for its thinnest piece.
+fn soft_mesher(env: &Env, f: &Sdf) -> soft::Mesher {
+    let (lo, hi) = f.bounds();
+    let longest = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(hi[2] - lo[2]).max(1e-9);
+    let want = (64.0 * env.detail).round().max(24.0);
+    let fine = longest / (f.finest() / 1.6).max(1e-9);
+    let cells = want.max(fine).min(176.0) as usize;
+    soft::Mesher { cells, budget: (2500.0 * env.detail).clamp(600.0, 12000.0) as usize }
+}
+
+/// A shape as a distance field, or `None` for shapes that are only hard (text, thread, loft, sweep, chamfers).
+fn field_shape(env: &Env, verb: &str, items: &[Item], pos: Pos) -> R<Option<Sdf>> {
+    let cut = items.iter().position(|i| matches!(i, Item::Word(w, _) if PLACE.contains(&w.as_str()))).unwrap_or(items.len());
+    let r = Runs::new(verb, pos, &items[..cut]);
+    let pl = Runs::new(verb, pos, &items[cut..]);
+    let radius = |r: &Runs| -> R<Option<f64>> {
+        Ok(match (r.num(env, "radius")?, r.num(env, "diameter")?) {
+            (Some(v), _) => Some(v),
+            (None, Some(d)) => Some(d / 2.0),
+            _ => None,
+        })
+    };
+    let base = match verb {
+        "block" => {
+            let p = r.positional(env)?;
+            let mut s = match p.as_slice() {
+                [a] => [*a, *a, *a],
+                [a, b, c] => [*a, *b, *c],
+                _ => [0.0; 3],
+            };
+            for (k, w) in ["width", "depth", "height"].iter().enumerate() {
+                if let Some(v) = r.num(env, w)? {
+                    s[k] = v;
+                }
+            }
+            for (k, w) in ["width", "depth", "height"].iter().enumerate() {
+                positive(s[k], &format!("block {w}"), pos)?;
+            }
+            let half = [s[0] / 2.0, s[1] / 2.0, s[2] / 2.0];
+            if r.has("chamfer") {
+                return Ok(None);
+            }
+            if r.has("round") {
+                let a = r.runs.iter().skip_while(|(w, _)| !w.is_some_and(|(w, _)| w == "round")).flat_map(|(_, v)| v.iter()).next().map(|it| Runs::nums(env, &[*it])).transpose()?.and_then(|v| v.first().copied());
+                let a = positive(a.ok_or_else(|| Problem::at(pos, "edge_amount", "round needs a size".into(), "Write round edges 3, or round vertical edges 3."))?, "round", pos)?;
+                let small = if r.has("vertical") { half[0].min(half[1]) } else { half[0].min(half[1]).min(half[2]) };
+                if a >= small {
+                    return Err(Problem::at(pos, "edge_too_big", format!("round {a} is too big for this block"), &format!("Keep it under {small:.3}, half the smallest side it rounds.")));
+                }
+                if r.has("vertical") {
+                    Sdf::BlockVertical { half, round: a }
+                } else {
+                    Sdf::Block { half, round: a }
+                }
+            } else {
+                Sdf::Block { half, round: 0.0 }
+            }
+        }
+        "cylinder" => {
+            let p = r.positional(env)?;
+            let rad = radius(&r)?.or(p.first().copied()).ok_or_else(|| Problem::at(pos, "missing", "cylinder needs radius or diameter".into(), "For example: cylinder radius 10 height 20"))?;
+            let h = r.num(env, "height")?.or(p.get(1).copied()).ok_or_else(|| Problem::at(pos, "missing", "cylinder needs height".into(), "For example: cylinder radius 10 height 20"))?;
+            Sdf::Cone { r1: positive(rad, "radius", pos)?, r2: rad, h: positive(h, "height", pos)? / 2.0 }
+        }
+        "cone" => {
+            let bottom = radius(&r)?.or(r.num(env, "bottom")?).ok_or_else(|| Problem::at(pos, "missing", "cone needs radius (the bottom) ".into(), "For example: cone radius 10 top 4 height 20"))?;
+            let top = r.num(env, "top")?.unwrap_or(0.0).max(0.0);
+            let h = r.need(env, "height", "cone radius 10 top 4 height 20")?;
+            Sdf::Cone { r1: positive(bottom, "radius", pos)?, r2: top, h: positive(h, "height", pos)? / 2.0 }
+        }
+        "sphere" => {
+            let rad = radius(&r)?.or(r.positional(env)?.first().copied()).ok_or_else(|| Problem::at(pos, "missing", "sphere needs radius or diameter".into(), "For example: sphere radius 10"))?;
+            Sdf::Sphere { r: positive(rad, "radius", pos)? }
+        }
+        "torus" => {
+            let big = r.need(env, "radius", "torus radius 30 tube 5")?;
+            let tube = r.need(env, "tube", "torus radius 30 tube 5")?;
+            if tube >= big {
+                return Err(Problem::at(pos, "torus_tube", "the tube must be thinner than the radius".into(), "Make tube less than radius, like torus radius 30 tube 5."));
+            }
+            Sdf::Torus { big: positive(big, "radius", pos)?, tube: positive(tube, "tube", pos)? }
+        }
+        "prism" | "revolve" | "lathe" => {
+            let pts = r.points(env, &r.runs[0].1)?;
+            let need = if verb == "lathe" { 2 } else { 3 };
+            if pts.len() < need || pts.iter().any(|p| p.len() != 2) {
+                return Err(Problem::at(pos, "outline", format!("{verb} needs at least {need} points of two numbers"), match verb {
+                    "prism" => "For example: prism (0, 0) (40, 0) (0, 30) height 5",
+                    "lathe" => "For example: lathe (8, 0) (14, 10) (6, 30) (9, 40) — each point is (distance from the z axis, height), and the curve runs smoothly through them",
+                    _ => "For example: revolve (0, 0) (20, 0) (20, 5) (0, 5) — each point is (distance from the z axis, height)",
+                }));
+            }
+            let pts: Vec<[f64; 2]> = pts.iter().map(|p| [p[0], p[1]]).collect();
+            if verb != "prism" && pts.iter().any(|p| p[0] < 0.0) {
+                return Err(Problem::at(pos, "revolve_side", format!("{verb} points must not cross the z axis"), "The first number of each point is the distance from the axis: 0 or more."));
+            }
+            match verb {
+                "prism" => Sdf::Prism { outline: pts, h: positive(r.need(env, "height", "prism (0, 0) (40, 0) (0, 30) height 5")?, "height", pos)? },
+                "revolve" => soft::revolve(&pts),
+                _ => soft::lathe(&pts),
+            }
+        }
+        "ellipsoid" => {
+            let p = r.positional(env)?;
+            let mut s = match p.as_slice() {
+                [a] => [*a, *a, *a],
+                [a, b, c] => [*a, *b, *c],
+                [] => [0.0; 3],
+                _ => return Err(Problem::at(pos, "ellipsoid_size", format!("ellipsoid takes 1 or 3 sizes, it has {}", p.len()), "Write ellipsoid 40 30 20 (width depth height): an egg or a body.")),
+            };
+            for (k, w) in ["width", "depth", "height"].iter().enumerate() {
+                if let Some(v) = r.num(env, w)? {
+                    s[k] = v;
+                }
+            }
+            for (k, w) in ["width", "depth", "height"].iter().enumerate() {
+                positive(s[k], &format!("ellipsoid {w}"), pos)?;
+            }
+            Sdf::Ellipsoid { r: [s[0] / 2.0, s[1] / 2.0, s[2] / 2.0] }
+        }
+        "capsule" => {
+            let rad = positive(radius(&r)?.ok_or_else(|| Problem::at(pos, "missing", "capsule needs radius".into(), "For example: capsule radius 5 height 30, or capsule radius 5 from (0, 0, 0) to (20, 0, 10)"))?, "radius", pos)?;
+            let (a, b) = match (r.triple(env, "from")?, r.triple(env, "to")?) {
+                (Some(a), Some(b)) => (a, b),
+                _ => {
+                    let h = positive(r.need(env, "height", "capsule radius 5 height 30")?, "height", pos)?;
+                    let half = (h / 2.0 - rad).max(0.0);
+                    ([0.0, 0.0, -half], [0.0, 0.0, half])
+                }
+            };
+            Sdf::RoundCone { a, b, ra: rad, rb: rad }
+        }
+        "tube" => {
+            let rad = positive(radius(&r)?.ok_or_else(|| Problem::at(pos, "missing", "tube needs radius".into(), "For example: tube radius 4 to 2 path (0, 0, 0) (10, 0, 15) (20, 5, 20)"))?, "radius", pos)?;
+            let end = match r.num(env, "to")? {
+                Some(v) => positive(v, "to", pos)?,
+                None => rad,
+            };
+            let path = r.points(env, r.after("path").ok_or_else(|| Problem::at(pos, "tube", "tube needs a path".into(), "Write path and points of three numbers: path (0, 0, 0) (10, 0, 15) (20, 5, 20). The tube runs smoothly through them."))?)?;
+            if path.len() < 2 || path.iter().any(|p| p.len() != 3) {
+                return Err(Problem::at(pos, "tube", "tube path needs at least 2 points of three numbers".into(), "Write path (0, 0, 0) (10, 0, 15) (20, 5, 20)."));
+            }
+            let path: Vec<V3> = path.iter().map(|p| [p[0], p[1], p[2]]).collect();
+            soft::tube(&path, rad, end)
+        }
+        _ => return Ok(None),
+    };
+    let places = placements(env, &pl, pos)?;
+    let mut out: Option<Sdf> = None;
+    for m in places {
+        let piece = base.clone().moved(m);
+        out = Some(match out {
+            None => piece,
+            Some(o) => Sdf::union(o, piece, 0.0),
+        });
+    }
+    Ok(out)
+}
+
+/// The move, turn or scale a line asks for.
+fn xf_of(env: &Env, s: &Step) -> R<Xf> {
+    let pos = s.pos;
+    let verb = s.verb.as_str();
+    let v = point_or_nums(env, &s.items.iter().collect::<Vec<_>>())?;
+    let m = match (verb, v.as_slice()) {
+        ("scale", [k]) => Xf::scale([*k, *k, *k]),
+        ("scale", [x, y, z]) => Xf::scale([*x, *y, *z]),
+        ("move", [x, y, z]) => Xf::move_by([*x, *y, *z]),
+        ("turn", [x, y, z]) => Xf::turn([*x, *y, *z]),
+        _ => return Err(Problem::at(pos, "three_numbers", format!("{verb} takes x y z{}", if verb == "scale" { " or one number" } else { "" }), &format!("For example: {verb} {}", if verb == "turn" { "0 0 45" } else if verb == "scale" { "2" } else { "0 0 10" }))),
+    };
+    if verb == "scale" && v.iter().any(|k| *k == 0.0) {
+        return Err(Problem::at(pos, "flat_scale", "scale by 0 flattens the part".into(), "Use numbers above 0; a negative one mirrors."));
+    }
+    Ok(m)
+}
+
+fn one_value(env: &Env, s: &Step, example: &str) -> R<f64> {
+    let v = Runs::nums(env, &s.items.iter().filter(|i| matches!(i, Item::Value(..))).collect::<Vec<_>>())?;
+    match v.as_slice() {
+        [x] => Ok(*x),
+        _ => Err(Problem::at(s.pos, "one_number", format!("{} takes one number", s.verb), &format!("For example: {example}"))),
+    }
+}
+
+fn step(env: &Env, b: &mut Body, mat: &mut Material, s: &Step, eps: f64) -> R<()> {
+    let pos = s.pos;
+    let verb = s.verb.as_str();
+    let joined: Option<(&str, &str, Pos, &[Item])> = if SHAPES.contains(&verb) {
+        Some(("add", verb, pos, &s.items[..]))
+    } else if matches!(verb, "add" | "subtract" | "intersect") {
+        let Some(Item::Word(kind, kpos)) = s.items.first() else {
+            return Err(Problem::at(pos, "expected_shape", format!("{verb} needs a shape after it"), &format!("For example: {verb} cylinder radius 4 height 20")));
+        };
+        if !SHAPES.contains(&kind.as_str()) {
+            return Err(Problem::at(*kpos, "unknown_shape", format!("'{kind}' is not a shape"), SHAPE_LIST));
+        }
+        Some((verb, kind.as_str(), *kpos, &s.items[1..]))
+    } else {
+        None
+    };
+    if let Some((how, kind, kpos, items)) = joined {
+        if b.empty() && how != "add" {
+            return Err(Problem::at(pos, "nothing_yet", format!("nothing to {how} from yet"), "Start the part with a shape line before subtract or intersect."));
+        }
+        let (items, k) = blend_of(env, items, kpos)?;
+        let piece = field_shape(env, kind, &items, kpos)?;
+        if b.soft || SOFT_SHAPES.contains(&kind) || k > 0.0 {
+            let Some(piece) = piece else {
+                return Err(Problem::at(kpos, "not_soft", format!("{kind} can't be part of a soft part"), "Put it in a part of its own; soft parts are made of block, cylinder, cone, sphere, torus, prism, revolve, ellipsoid, capsule, tube and lathe."));
+            };
+            let field = if b.empty() { piece } else { join(b.field(verb, pos)?, piece, how, k) };
+            b.field = Some(field);
+            b.soft = true;
+            b.polys.clear();
+            return Ok(());
+        }
+        let first = b.empty();
+        let hard = shape(env, kind, &items, kpos, eps)?;
+        b.polys = if first {
+            hard
+        } else {
+            match how {
+                "subtract" => csg::subtract(std::mem::take(&mut b.polys), hard, eps),
+                "intersect" => csg::intersect(std::mem::take(&mut b.polys), hard, eps),
+                _ => csg::union(std::mem::take(&mut b.polys), hard, eps),
+            }
+        };
+        b.field = match (first, b.field.take(), piece) {
+            (true, _, Some(p)) => Some(p),
+            (false, Some(f), Some(p)) => Some(join(f, p, how, 0.0)),
+            _ => {
+                b.why.get_or_insert(format!("a {kind}"));
+                None
+            }
+        };
+        return Ok(());
+    }
+    match verb {
+        "soften" => {
+            let r = positive(one_value(env, s, "soften 3")?, "soften", pos)?;
+            if b.empty() {
+                return Err(Problem::at(pos, "nothing_yet", "nothing to soften yet".into(), "Put soften after the shapes whose edges it should soften."));
+            }
+            let f = b.field(verb, pos)?;
+            let (lo, hi) = f.bounds();
+            let longest = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(hi[2] - lo[2]);
+            let cell = (longest / (64.0 * env.detail).max(24.0)).min(r / 1.5).max(longest / 160.0);
+            b.field = Some(soft::soften(&f, r, cell));
+            b.soft = true;
+            b.polys.clear();
+            Ok(())
+        }
+        "bend" | "twist" => {
+            let deg = one_value(env, s, if verb == "bend" { "bend 40 (degrees, along the part's length)" } else { "twist 90 (degrees, bottom to top)" })?;
+            if b.empty() {
+                return Err(Problem::at(pos, "nothing_yet", format!("nothing to {verb} yet"), &format!("Put {verb} after the shapes it should {verb}.")));
+            }
+            if deg.abs() > 720.0 {
+                return Err(Problem::at(pos, verb_code(verb), format!("{verb} {deg} is more than two full turns"), "Keep it between -720 and 720 degrees."));
+            }
+            let f = b.field(verb, pos)?;
+            let (lo, hi) = f.bounds();
+            let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, lo[2]];
+            let field = if verb == "bend" {
+                // Bent around its middle along x.
+                let mid = [c[0], 0.0, (lo[2] + hi[2]) / 2.0];
+                let inner = f.moved(Xf::move_by([-mid[0], 0.0, -mid[2]]));
+                Sdf::Bend { angle: deg.to_radians(), len: hi[0] - lo[0], child: Box::new(inner) }.moved(Xf::move_by([mid[0], 0.0, mid[2]]))
+            } else {
+                let inner = f.moved(Xf::move_by([-c[0], -c[1], -c[2]]));
+                Sdf::Twist { angle: deg.to_radians(), height: (hi[2] - lo[2]).max(1e-9), child: Box::new(inner) }.moved(Xf::move_by(c))
+            };
+            b.field = Some(field);
+            b.soft = true;
+            b.polys.clear();
+            Ok(())
+        }
+        "move" | "turn" | "scale" => {
+            let m = xf_of(env, s)?;
+            b.field = b.field.take().map(|f| f.moved(m));
+            if !b.soft {
+                b.polys = apply(std::mem::take(&mut b.polys), m);
+            }
+            Ok(())
+        }
+        "mirror" if b.soft => {
+            let copy = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "copy"));
+            let k = match s.items.iter().find_map(|i| match i {
+                Item::Word(w, _) if matches!(w.as_str(), "x" | "y" | "z") => Some(w.clone()),
+                _ => None,
+            }).as_deref() {
+                Some("x") => [-1.0, 1.0, 1.0],
+                Some("y") => [1.0, -1.0, 1.0],
+                Some(_) => [1.0, 1.0, -1.0],
+                None => return Err(Problem::at(pos, "mirror_axis", "mirror needs x, y or z".into(), "mirror x flips across the x = 0 plane; mirror copy x keeps both halves.")),
+            };
+            let f = b.field(verb, pos)?;
+            let flipped = f.clone().moved(Xf::scale(k));
+            b.field = Some(if copy { Sdf::union(f, flipped, 0.0) } else { flipped });
+            Ok(())
+        }
+        "hollow" if b.soft => {
+            let t = positive(one_value(env, s, "hollow 2")?, "wall", pos)?;
+            let open = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "top"));
+            if s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "bottom")) {
+                return Err(Problem::at(pos, "hollow", "a soft part opens only at the top".into(), "Write hollow 2 open top, or turn the part over first."));
+            }
+            let f = b.field(verb, pos)?;
+            b.field = Some(Sdf::Shell { t, open_top: open, child: Box::new(f) });
+            Ok(())
+        }
+        "round" | "chamfer" if b.soft => Err(Problem::at(pos, "not_hard", format!("{verb} picks edges of hard parts; this part is soft"), "Soft parts round off with soften 2, or with blend on the shapes that meet.")),
+        _ => {
+            let hard_verb = matches!(verb, "round" | "chamfer" | "hollow" | "mirror");
+            let polys = hard_step(env, std::mem::take(&mut b.polys), mat, s, eps)?;
+            b.polys = polys;
+            if hard_verb {
+                // Mirror keeps its field; the others change edges the field can't follow.
+                if verb == "mirror" {
+                    let copy = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "copy"));
+                    let k = match s.items.iter().find_map(|i| match i {
+                        Item::Word(w, _) if matches!(w.as_str(), "x" | "y" | "z") => Some(w.clone()),
+                        _ => None,
+                    }).as_deref() {
+                        Some("x") => [-1.0, 1.0, 1.0],
+                        Some("y") => [1.0, -1.0, 1.0],
+                        _ => [1.0, 1.0, -1.0],
+                    };
+                    b.field = b.field.take().map(|f| {
+                        let flipped = f.clone().moved(Xf::scale(k));
+                        if copy { Sdf::union(f, flipped, 0.0) } else { flipped }
+                    });
+                } else if verb == "hollow" {
+                    let t = one_value(env, s, "hollow 2").unwrap_or(1.0);
+                    let open = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "top"));
+                    let bottom = s.items.iter().any(|i| matches!(i, Item::Word(w, _) if w == "bottom"));
+                    b.field = if bottom { None } else { b.field.take().map(|f| Sdf::Shell { t, open_top: open, child: Box::new(f) }) };
+                    b.why.get_or_insert("a hollow open at the bottom".into());
+                } else {
+                    b.field = None;
+                    b.why.get_or_insert(format!("{verb}ed edges"));
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn verb_code(verb: &str) -> &'static str {
+    if verb == "bend" {
+        "bend"
+    } else {
+        "twist"
     }
 }

@@ -215,6 +215,13 @@ the flat merge.
       it is closed but heavy: a mug's lip goes from 768 to about 7,700
       triangles. Joining a rim's cutters into one mitred sweep is the next
       step.
+* **Soft shapes (0.3, branch claude/soft-shapes):** distance-field parts
+  for living and soft things: `ellipsoid`, `capsule`, `tube`, `lathe`,
+  `blend K`, `soften R`, `bend A`, `twist A`, meshed by marching tetrahedra
+  and thinned by quadric edge collapse, drawn smooth. 13 soft kits (teddy,
+  dog, cat, bird, fish, bush, flower, cushion, beanbag, mushroom, cloud,
+  figure, leafy tree; the old tree is now `pine`). Method, limits and
+  sources: [SOFT.md](SOFT.md).
 * **Still to do:** rounding inside corners, and picking holes ("the holes")
   and curved faces.
 * **v3:** `.3mf` (colours and units for printers) and `.step` export, print
@@ -230,8 +237,9 @@ the flat merge.
 * BSP booleans can still leave cracks where faces exactly coincide at odd
   angles. `strict` catches them, and the hint says to lengthen cutters or
   overlap added shapes.
-* Curved faces are flat facets (`sides` and `detail` control how many), and
-  the .glb is flat-shaded.
+* Curved faces of hard parts are flat facets (`sides` and `detail` control
+  how many), and hard parts are flat-shaded. Soft parts are smooth-shaded
+  but approximate (see SOFT.md).
 * `hollow` works on the whole body so far. On sharply concave shapes
   (thin fins, deep notches) a thick wall can fold. That is refused with
   a problem, not saved. An open top keeps flat faces only.

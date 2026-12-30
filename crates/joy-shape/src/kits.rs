@@ -53,6 +53,19 @@ const FILES: &[&str] = &[
     include_str!("../kits/rock.joyshape"),
     include_str!("../kits/house.joyshape"),
     include_str!("../kits/car.joyshape"),
+    include_str!("../kits/pine.joyshape"),
+    include_str!("../kits/teddy.joyshape"),
+    include_str!("../kits/dog.joyshape"),
+    include_str!("../kits/cat.joyshape"),
+    include_str!("../kits/bird.joyshape"),
+    include_str!("../kits/fish.joyshape"),
+    include_str!("../kits/bush.joyshape"),
+    include_str!("../kits/flower.joyshape"),
+    include_str!("../kits/cushion.joyshape"),
+    include_str!("../kits/beanbag.joyshape"),
+    include_str!("../kits/mushroom.joyshape"),
+    include_str!("../kits/cloud.joyshape"),
+    include_str!("../kits/figure.joyshape"),
 ];
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -204,7 +217,7 @@ mod tests {
     #[test]
     fn every_kit_reads() {
         let kits = all();
-        assert_eq!(kits.len(), 35);
+        assert_eq!(kits.len(), 48);
         // Each word names one kit.
         let mut seen = std::collections::HashMap::new();
         for k in &kits {

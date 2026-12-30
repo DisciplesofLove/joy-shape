@@ -1,0 +1,28 @@
+// kit: cat
+// about: a sitting cat: a pear-shaped body, a round head with pointed ears, front legs and a curled tail
+// words: cat kitten kitty
+units mm
+let tall = 300        // knob 80..1200 how tall it sits
+let k = tall/300
+material fur color #8c8f96 rough 0.9
+material eyes color #e1c03a rough 0.3
+material nose color #d98a96 rough 0.5
+
+part cat in fur
+  ellipsoid 150 140 190 move 0 0 95
+  add sphere radius 55 move 0 -10 225 blend 30
+  add cone radius 20 top 2 height 45 move 30 -5 285 blend 6
+  add cone radius 20 top 2 height 45 move -30 -5 285 blend 6
+  add capsule radius 16 from (28, -50, 150) to (30, -62, 12) blend 14
+  add capsule radius 16 from (-28, -50, 150) to (-30, -62, 12) blend 14
+  add tube radius 14 to 9 path (40, 60, 20) (100, 20, 15) (110, -50, 18) (70, -90, 22) blend 10
+  scale k
+
+part eyes in eyes
+  sphere radius 8 move 20 -58 238
+  add sphere radius 8 move -20 -58 238
+  scale k
+
+part nose in nose
+  sphere radius 6 move 0 -64 222
+  scale k

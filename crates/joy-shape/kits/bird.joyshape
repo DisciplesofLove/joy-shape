@@ -1,0 +1,32 @@
+// kit: bird
+// about: a small perching bird: a round body, a head, a pointed beak, folded wings, a tail and thin legs
+// words: bird robin sparrow songbird birdie
+units mm
+let long = 160        // knob 40..1200 how long, beak to tail
+let k = long/160
+material feathers color #c4563a rough 0.8
+material wings color #6b4a36 rough 0.8
+material beak color #e8b23a rough 0.5
+material eyes color #111111 rough 0.2
+
+part body in feathers
+  ellipsoid 90 70 75 move 0 0 70
+  add sphere radius 30 move 35 0 108 blend 18
+  add tube radius 14 to 3 path (-30, 0, 70) (-60, 0, 80) (-85, 0, 88) blend 8
+  scale k
+
+part wings in wings
+  ellipsoid 70 14 40 move -10 34 76 turn 0 0 0
+  add ellipsoid 70 14 40 move -10 -34 76
+  scale k
+
+part beak in beak
+  cone radius 9 top 0.5 height 22 turn 0 90 0 move 72 0 108
+  add capsule radius 2 from (5, 12, 40) to (8, 14, 0)
+  add capsule radius 2 from (5, -12, 40) to (8, -14, 0)
+  scale k
+
+part eyes in eyes
+  sphere radius 4 move 50 16 116
+  add sphere radius 4 move 50 -16 116
+  scale k

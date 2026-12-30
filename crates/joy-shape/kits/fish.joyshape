@@ -1,0 +1,25 @@
+// kit: fish
+// about: a fish: a smooth tapered body, a forked tail, fins on top and below, and eyes
+// words: fish goldfish trout carp
+units mm
+let long = 300        // knob 50..2000 how long, nose to tail
+let k = long/300
+material scales color #e8822e rough 0.4 metal 0.2
+material fins color #f2b04a rough 0.5
+material eyes color #101010 rough 0.2
+
+part body in scales
+  ellipsoid 220 70 110 move 20 0 0
+  add tube radius 32 to 12 path (-40, 0, 0) (-90, 0, 0) (-110, 0, 0) blend 25
+  scale k
+
+part fins in fins
+  prism (-95, 0) (-170, 60) (-148, 0) (-170, -60) height 6 turn 90 0 0
+  add prism (-40, 40) (30, 42) (-60, 78) height 5 turn 90 0 0
+  add prism (-10, -40) (30, -42) (-30, -66) height 5 turn 90 0 0
+  scale k
+
+part eyes in eyes
+  sphere radius 8 move 95 30 18
+  add sphere radius 8 move 95 -30 18
+  scale k

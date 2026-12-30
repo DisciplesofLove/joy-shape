@@ -1,0 +1,16 @@
+// kit: cloud
+// about: a puffy cartoon cloud: round puffs melted together with a flatter bottom
+// words: cloud cumulus puff-cloud
+units mm
+let wide = 1000       // knob 200..10000 how wide
+let k = wide/1000
+material cloud color #f4f6fa rough 1 glow 0.15
+
+part cloud in cloud
+  ellipsoid 900 360 300 move 0 0 150
+  add sphere radius 210 move -170 0 260 blend 120
+  add sphere radius 260 move 90 0 320 blend 120
+  add sphere radius 170 move 330 0 230 blend 120
+  add sphere radius 150 move -380 0 200 blend 120
+  intersect block 2000 1000 1000 move 0 0 520
+  scale k

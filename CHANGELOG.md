@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Soft shapes** for animals, people, plants and soft things
+  ([docs/SOFT.md](docs/SOFT.md)):
+  - new shapes `ellipsoid`, `capsule`, `tube` (smooth, tapering, along a
+    path) and `lathe` (a smooth profile spun around z);
+  - `blend K` on any shape, add, subtract or intersect line melts shapes
+    together;
+  - `soften R`, `bend A` and `twist A` for the part so far;
+  - soft parts are always closed and drawn with smooth shading in the
+    preview and the .glb; hard parts are unchanged.
+- **13 soft kits, 48 in all:** teddy, dog, cat, bird, fish, bush, flower,
+  cushion, beanbag, mushroom, cloud, figure and a leafy tree. The old
+  pine-shaped tree kit is now `pine`.
+- The language guide has a soft-shapes section and a teddy bear example.
+- New reserved words: blend, ellipsoid, capsule, lathe, soften, bend,
+  twist, from, to.
+- 57 unit tests.
+
 - **Picking edges in plain words:** `round` and `chamfer` take edges in plain
   words, for any edge of the body so far:
   - `round the vertical edges 6`

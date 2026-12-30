@@ -9,7 +9,8 @@ use crate::Model;
 use serde_json::json;
 
 /// The model (or the named parts) as a binary glTF 2.0 file, in metres.
-/// Faces are flat-shaded: each triangle carries its own normal.
+/// Hard parts are flat-shaded (each triangle carries its own normal); soft
+/// parts share normals across gentle bends, so they look smooth.
 pub fn glb(model: &Model, only: &[String]) -> Vec<u8> {
     glb_moved(model, only, [0.0; 3])
 }
@@ -34,10 +35,10 @@ fn glb_moved(model: &Model, only: &[String], by: crate::geom::V3) -> Vec<u8> {
         let mut pos: Vec<f32> = Vec::with_capacity(p.mesh.tri.len() * 9);
         let mut nrm: Vec<f32> = Vec::with_capacity(p.mesh.tri.len() * 9);
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-        for t in &p.mesh.tri {
+        let corners = crate::mesh::corner_normals(&p.mesh, p.smooth, 60.0);
+        for (t, cn) in p.mesh.tri.iter().zip(&corners) {
             let [a, b, c] = t.map(|i| crate::geom::add(p.mesh.pos[i as usize], by));
-            let n = norm(cross(sub(b, a), sub(c, a)));
-            for v in [a, b, c] {
+            for (v, n) in [a, b, c].into_iter().zip(cn) {
                 // glTF is y-up; Joy Shape is z-up.
                 let q = [(v[0] * to_m) as f32, (v[2] * to_m) as f32, (-v[1] * to_m) as f32];
                 for k in 0..3 {

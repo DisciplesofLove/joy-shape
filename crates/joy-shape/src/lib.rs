@@ -22,6 +22,7 @@ pub mod preview;
 pub mod more;
 pub mod pick;
 pub mod prims;
+pub mod soft;
 pub mod text;
 
 use anyhow::{bail, Context, Result};
@@ -78,6 +79,8 @@ pub struct Part {
     pub mesh: mesh::TriMesh,
     pub check: mesh::Check,
     pub line: usize,
+    /// Soft parts are drawn with smooth shading (normals shared across faces).
+    pub smooth: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -132,7 +135,7 @@ pub fn make_with(src: &str, strict: bool, detail: Option<Detail>) -> std::result
     let tol = built.eps * 10.0;
     let mut parts = vec![];
     let mut issues = vec![];
-    for (name, material, polys, pos) in built.parts {
+    for (name, material, polys, pos, smooth) in built.parts {
         let (fans, planes) = mesh::weld_planes(&polys, tol);
         let first = mesh::check(&fans);
         // Fewer triangles on flat faces, kept only if the solid is unchanged.
@@ -151,7 +154,7 @@ pub fn make_with(src: &str, strict: bool, detail: Option<Detail>) -> std::result
             };
             issues.push(Problem::at(pos, "not_watertight", what, "This usually comes from faces that exactly touch. Make a cutting shape a little longer so it passes right through (add 0.1 to its height), and let added shapes overlap a little instead of meeting face to face."));
         }
-        parts.push(Part { name, material, mesh: m, check, line: pos.line });
+        parts.push(Part { name, material, mesh: m, check, line: pos.line, smooth });
     }
     if strict && !issues.is_empty() {
         return Err(issues);
@@ -373,6 +376,20 @@ SHAPES (all centred on 0,0,0; z is up)
   text "Words" size S height H [font bold|regular] [left|right]  (3D letters; baseline at y 0, centred)
   OUTLINE is one of: circle R | rect W D | ngon N R | outline (x,y) (x,y) ...
 
+SOFT SHAPES AND STEPS (for living, natural and soft things: animals, people, plants, cushions, clouds)
+  ellipsoid W D H                (an egg or a body; or width/depth/height words)
+  capsule radius R height H      (a rounded rod, standing) or capsule radius R from (x,y,z) to (x,y,z)
+  tube radius R [to R2] path (x,y,z) (x,y,z) ...  (runs smoothly through the points, thinning to R2: limbs, tails, stems, branches)
+  lathe (r,z) (r,z) ...          (a smooth profile spun around z: vases, mushroom caps, bodies of bottles)
+  ... blend K                    (on any shape, add, subtract or intersect line: the shapes melt together over about K)
+  soften R                       (rounds every edge and corner of the part so far by about R)
+  bend A                         (bends the part so far through A degrees along its length on x)
+  twist A                        (twists the part so far A degrees around z, bottom to top)
+  A part with any soft shape or step is soft: it is drawn smooth, always closed, and made of block, cylinder,
+  cone, sphere, torus, prism, revolve and the soft shapes (no text, thread, loft or sweep; no picked-edge round).
+  In a soft part, block W D H round R rounds every edge, and hollow T [open top] makes a skin.
+  Build a creature as ONE soft part (body, head, legs, tail joined with blend), with eyes or a nose as small parts.
+
 PLACING A SHAPE (after its own words, in this order)
   turn X Y Z   move X Y Z
   around N radius R [start A]    (N copies in a ring around z)
@@ -400,6 +417,16 @@ EXAMPLE
     cylinder radius 40 height 90 move 0 0 45
     hollow 4 open top
     add sweep circle 5 path (38, 0, 72) (60, 0, 72) (68, 0, 45) (60, 0, 18) (38, 0, 18)
+
+  part bear in fur
+    ellipsoid 150 120 170 move 0 0 95
+    add sphere radius 62 move 0 0 225 blend 25
+    add sphere radius 22 move 45 0 275 blend 8
+    add sphere radius 22 move -45 0 275 blend 8
+    add capsule radius 24 from (55, 0, 140) to (95, -20, 80) blend 15
+    add capsule radius 24 from (-55, 0, 140) to (-95, -20, 80) blend 15
+    add capsule radius 28 from (40, -10, 40) to (55, -60, 28) blend 15
+    add capsule radius 28 from (-40, -10, 40) to (-55, -60, 28) blend 15
 "#;
 
 #[cfg(test)]

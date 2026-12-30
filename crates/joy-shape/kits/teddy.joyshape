@@ -1,0 +1,30 @@
+// kit: teddy
+// about: a sitting teddy bear: round body and head, little round ears, a muzzle, eyes, soft arms and legs
+// words: teddy teddy-bear bear plush stuffed-bear
+units mm
+let tall = 300        // knob 80..1500 how tall it sits
+let k = tall/305
+material fur color #a8773f rough 0.95
+material muzzle color #e2c391 rough 0.9
+material eyes color #1b1410 rough 0.3
+
+part bear in fur
+  ellipsoid 150 120 170 move 0 0 95
+  add sphere radius 62 move 0 0 225 blend 25
+  add sphere radius 22 move 45 0 275 blend 8
+  add sphere radius 22 move -45 0 275 blend 8
+  add capsule radius 24 from (55, 0, 140) to (95, -20, 80) blend 15
+  add capsule radius 24 from (-55, 0, 140) to (-95, -20, 80) blend 15
+  add capsule radius 28 from (40, -10, 40) to (55, -60, 28) blend 15
+  add capsule radius 28 from (-40, -10, 40) to (-55, -60, 28) blend 15
+  scale k
+
+part muzzle in muzzle
+  ellipsoid 50 34 38 move 0 -55 212
+  add sphere radius 8 move 0 -71 222 blend 4
+  scale k
+
+part eyes in eyes
+  sphere radius 7 move 22 -54 242
+  add sphere radius 7 move -22 -54 242
+  scale k

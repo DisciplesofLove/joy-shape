@@ -1,15 +1,22 @@
 // kit: tree
-// about: a pine tree: a trunk and two tiers of needles
-// words: tree pine fir conifer christmas-tree
+// about: a leafy tree: a trunk that splits into branches under a soft, rounded canopy
+// words: tree oak maple leafy-tree shade-tree
 units mm
-let tall = 3000       // knob 600..10000 how tall
-let wide = 1600       // knob 300..5000 how wide the bottom tier is
-material bark color #6b4423 rough 0.9
-material needles color #2f6b3a rough 0.9
+let tall = 3000       // knob 800..12000 how tall
+let wide = 2400       // knob 500..8000 how wide the canopy is
+material bark color #6b4a2e rough 0.95
+material leaves color #4f8a3c rough 0.9
 
 part trunk in bark
-  cylinder radius (wide*0.07) height (tall*0.3) move 0 0 (tall*0.15)
+  tube radius (wide*0.07) to (wide*0.045) path (0, 0, 0) (0, 0, tall*0.3) (wide*0.02, 0, tall*0.5)
+  add tube radius (wide*0.04) to (wide*0.02) path (0, 0, tall*0.38) (wide*0.15, wide*0.05, tall*0.5) (wide*0.24, wide*0.06, tall*0.58) blend (wide*0.03)
+  add tube radius (wide*0.04) to (wide*0.02) path (0, 0, tall*0.34) (-wide*0.14, -wide*0.04, tall*0.46) (-wide*0.22, -wide*0.08, tall*0.56) blend (wide*0.03)
+  add cylinder radius (wide*0.11) height (tall*0.02) move 0 0 (tall*0.01) blend (wide*0.05)
 
-part needles in needles
-  cone radius (wide/2) top 0 height (tall*0.55) move 0 0 (tall*0.25 + tall*0.275)
-  add cone radius (wide*0.36) top 0 height (tall*0.45) move 0 0 (tall*0.55 + tall*0.225)
+part canopy in leaves
+  ellipsoid (wide*0.62) (wide*0.62) (tall*0.42) move 0 0 (tall*0.72)
+  add sphere radius (wide*0.22) move (wide*0.24) (wide*0.06) (tall*0.62) blend (wide*0.1)
+  add sphere radius (wide*0.2) move (-wide*0.25) (-wide*0.05) (tall*0.63) blend (wide*0.1)
+  add sphere radius (wide*0.19) move (wide*0.04) (-wide*0.24) (tall*0.66) blend (wide*0.1)
+  add sphere radius (wide*0.18) move (-wide*0.06) (wide*0.25) (tall*0.68) blend (wide*0.1)
+  add sphere radius (wide*0.17) move (wide*0.05) (wide*0.02) (tall*0.86) blend (wide*0.1)

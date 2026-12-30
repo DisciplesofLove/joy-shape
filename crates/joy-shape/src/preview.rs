@@ -56,7 +56,7 @@ struct Canvas {
 }
 
 impl Canvas {
-    fn tri(&mut self, p: [[f32; 3]; 3], c: [f32; 3], ox: usize, oy: usize, cw: usize, ch: usize) {
+    fn tri(&mut self, p: [[f32; 3]; 3], c: [[f32; 3]; 3], ox: usize, oy: usize, cw: usize, ch: usize) {
         let minx = p.iter().map(|q| q[0]).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
         let maxx = (p.iter().map(|q| q[0]).fold(f32::MIN, f32::max).ceil() as usize).min(cw.saturating_sub(1));
         let miny = p.iter().map(|q| q[1]).fold(f32::MAX, f32::min).floor().max(0.0) as usize;
@@ -77,7 +77,7 @@ impl Canvas {
                 let i = (oy + y) * self.w + ox + x;
                 if z > self.depth[i] {
                     self.depth[i] = z;
-                    self.rgb[i] = c;
+                    self.rgb[i] = [0, 1, 2].map(|k| w0 * c[0][k] + w1 * c[1][k] + w2 * c[2][k]);
                 }
             }
         }
@@ -122,16 +122,20 @@ pub fn png(model: &Model, size: u32, view: Option<View>) -> Vec<u8> {
         let light = norm([0.35, 0.55, 0.75]);
         for p in &model.parts {
             let base = p.material.color;
-            for t in &p.mesh.tri {
+            let corners = crate::mesh::corner_normals(&p.mesh, p.smooth, 60.0);
+            for (t, cn) in p.mesh.tri.iter().zip(&corners) {
                 let [a, b, c] = t.map(|i| p.mesh.pos[i as usize]);
                 let n = norm(cross(sub(b, a), sub(c, a)));
                 let facing = dot(n, toward);
                 if facing <= 0.0 {
                     continue;
                 }
-                let vn = [dot(n, right), dot(n, up), facing];
-                let lit = 0.38 + 0.62 * dot(vn, light).max(0.0) + 0.12 * (p.material.metal as f64) * dot(vn, light).max(0.0).powi(8);
-                let col = base.map(|c| (c * lit as f32).min(1.0));
+                let shade = |n: V3| {
+                    let vn = [dot(n, right), dot(n, up), dot(n, toward)];
+                    let lit = 0.38 + 0.62 * dot(vn, light).max(0.0) + 0.12 * (p.material.metal as f64) * dot(vn, light).max(0.0).powi(8);
+                    base.map(|c| (c * lit as f32).min(1.0))
+                };
+                let col = [shade(cn[0]), shade(cn[1]), shade(cn[2])];
                 let scr = [a, b, c].map(|q| {
                     let x = (dot(q, right) - mid[0]) * scale + cell as f64 / 2.0;
                     let y = cell as f64 / 2.0 - (dot(q, up) - mid[1]) * scale;
