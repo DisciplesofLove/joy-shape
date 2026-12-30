@@ -1,0 +1,29 @@
+// kit: flyingbird
+// about: a bird in flight: a sleek body with its wings spread wide, a fanned tail and a little beak
+// words: flying-bird bird-in-flight birds-in-flight soaring-bird seagull gull eagle swallow dove hawk
+units mm
+let wide = 400        // knob 60..3000 how wide, wing tip to wing tip
+let k = wide/400
+material feathers color #f2f2ee rough 0.8
+material wings color #8a96a6 rough 0.8
+material beak color #e8b23a rough 0.5
+material eyes color #111111 rough 0.2
+
+part body in feathers
+  ellipsoid 150 60 55 move 0 0 40
+  add sphere radius 26 move 62 0 52 blend 14
+  add ellipsoid 70 70 8 move -90 0 40 blend 10
+  scale k
+
+part wings in wings
+  ellipsoid 90 200 10 turn 12 0 -8 move -5 100 52
+  add ellipsoid 90 200 10 turn -12 0 8 move -5 -100 52
+  scale k
+
+part beak in beak
+  cone radius 7 top 0.5 height 22 turn 0 90 0 move 95 0 50
+  scale k
+
+part eyes in eyes
+  sphere radius 4 at (78, 14, 60) (78, -14, 60)
+  scale k

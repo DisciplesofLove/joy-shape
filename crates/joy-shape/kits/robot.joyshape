@@ -1,0 +1,37 @@
+// kit: robot
+// about: a friendly toy robot: a boxy body with a glowing chest light, a square head with round eyes and an antenna, arms and legs
+// words: robot robots droid android bot
+units mm
+let tall = 400        // knob 60..2500 how tall
+let k = tall/400
+material shell color #9aa7b4 metal 0.6 rough 0.35
+material dark color #3a4350 metal 0.4 rough 0.5
+material lights color #49d2ff rough 0.2 glow 0.8
+material red color #e24a3a rough 0.4 glow 0.5
+
+part body in shell
+  block 150 100 140 move 0 0 200
+  round the vertical edges 14
+  add block 120 100 100 move 0 0 335
+  round the vertical edges 16
+  scale k
+
+part limbs in dark
+  cylinder radius 18 height 120 move 45 0 70
+  add cylinder radius 18 height 120 move -45 0 70
+  add block 50 70 22 move 45 -10 11
+  add block 50 70 22 move -45 -10 11
+  add cylinder radius 15 height 110 turn 0 20 0 move 98 0 205
+  add cylinder radius 15 height 110 turn 0 -20 0 move -98 0 205
+  add sphere radius 22 at (118, 0, 150) (-118, 0, 150)
+  add cylinder radius 4 height 40 move 0 0 405
+  scale k
+
+part lights in lights
+  sphere radius 17 at (25, -48, 345) (-25, -48, 345)
+  add cylinder radius 20 height 6 turn 90 0 0 move 0 -52 215
+  scale k
+
+part antenna in red
+  sphere radius 12 move 0 0 430
+  scale k

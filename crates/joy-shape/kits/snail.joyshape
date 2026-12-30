@@ -1,0 +1,30 @@
+// kit: snail
+// about: a friendly snail: a soft body with two feelers and a big spiral shell on its back
+// words: snail snails slug
+units mm
+let long = 160        // knob 30..1500 how long
+let k = long/160
+material body color #c9b48a rough 0.6
+material shell color #b5713a rough 0.5
+material swirl color #7a4524 rough 0.5
+material eyes color #111111 rough 0.2
+
+part body in body
+  ellipsoid 160 50 30 move 0 0 15
+  add capsule radius 18 from (55, 0, 15) to (75, 0, 50) blend 14
+  add capsule radius 4 from (78, 8, 55) to (88, 18, 92) blend 3
+  add capsule radius 4 from (78, -8, 55) to (88, -18, 92) blend 3
+  scale k
+
+part shell in shell
+  ellipsoid 100 72 100 move -12 0 72
+  scale k
+
+part swirl in swirl
+  tube radius 4 to 2.5 path (-12, -31, 98) (-32, -31, 87) (-36, -31, 66) (-23, -31, 51) (-5, -31, 51) (5, -31, 64) (2, -31, 78) (-9, -31, 84) (-20, -31, 80) (-23, -31, 70) (-18, -31, 63) (-11, -31, 63) (-8, -31, 68)
+  add tube radius 4 to 2.5 path (-12, 31, 98) (-32, 31, 87) (-36, 31, 66) (-23, 31, 51) (-5, 31, 51) (5, 31, 64) (2, 31, 78) (-9, 31, 84) (-20, 31, 80) (-23, 31, 70) (-18, 31, 63) (-11, 31, 63) (-8, 31, 68)
+  scale k
+
+part eyes in eyes
+  sphere radius 6 at (89, 18, 95) (89, -18, 95)
+  scale k

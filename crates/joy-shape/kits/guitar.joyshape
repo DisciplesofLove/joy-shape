@@ -1,0 +1,31 @@
+// kit: guitar
+// about: an acoustic guitar lying on its back: a figure-eight wooden body with a sound hole, a long neck, a head with tuning pegs and six strings
+// words: guitar guitars acoustic-guitar ukulele
+units mm
+let long = 1000       // knob 300..1400 how long
+let k = long/1000
+material wood color #d39a55 rough 0.55
+material dark color #4a2c18 rough 0.6
+material strings color #d8d8d8 metal 0.9 rough 0.2
+material hole color #1d1410 rough 0.9
+
+part body in wood
+  ellipsoid 380 380 100 move -250 0 50
+  add ellipsoid 300 300 100 move 0 0 50 blend 60
+  intersect block 900 500 100 move -150 0 50
+  scale k
+
+part hole in hole
+  cylinder radius 48 height 4 move -20 0 101
+  scale k
+
+part neck in dark
+  block 470 54 30 move 340 0 110
+  add block 170 86 22 move 650 0 116
+  add block 50 130 14 move -310 0 106
+  add cylinder radius 7 height 30 turn 90 0 0 at (600, 50, 116) (650, 50, 116) (700, 50, 116) (600, -50, 116) (650, -50, 116) (700, -50, 116)
+  scale k
+
+part strings in strings
+  block 1010 3 3 move 200 22 128 copy 6 step 0 -8.8 0
+  scale k

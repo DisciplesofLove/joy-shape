@@ -1,0 +1,33 @@
+// kit: plane
+// about: a small propeller plane: a rounded body, wide wings, a tail fin, a cockpit window, a propeller and wheels
+// words: plane airplane aeroplane aircraft jet airliner
+units mm
+let long = 800        // knob 100..40000 how long
+let k = long/800
+material paint color #f2f2f2 metal 0.2 rough 0.4
+material trim color #2c6ed5 rough 0.4
+material glass color #23313d rough 0.1
+material dark color #222222 rough 0.6
+
+part body in paint
+  capsule radius 60 from (-330, 0, 160) to (300, 0, 160)
+  add ellipsoid 140 70 60 move -340 0 180 blend 40
+  scale k
+
+part wings in trim
+  block 200 760 18 move 40 0 150
+  round the vertical edges 60
+  add block 110 280 12 move -350 0 190
+  add prism (0, 0) (110, 0) (20, 140) height 10 turn 90 0 0 move -400 0 195
+  scale k
+
+part cockpit in glass
+  ellipsoid 140 80 70 move 170 0 210
+  scale k
+
+part prop in dark
+  cone radius 30 top 4 height 40 turn 0 90 0 move 375 0 160
+  add block 10 260 18 move 362 0 160
+  add cylinder radius 26 height 18 turn 90 0 0 at (60, 90, 56) (60, -90, 56) (-320, 0, 100)
+  add cylinder radius 5 height 60 at (60, 90, 100) (60, -90, 100)
+  scale k

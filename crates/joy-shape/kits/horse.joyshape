@@ -1,0 +1,36 @@
+// kit: horse
+// about: a standing horse: a long body, four slim legs with hooves, a long neck and head, a mane and a tail
+// words: horse pony foal stallion mare
+units mm
+let tall = 1600       // knob 200..2200 how tall at the head
+let k = tall/1600
+material coat color #8a5a34 rough 0.85
+material mane color #2b1d14 rough 0.95
+material hoof color #2a2420 rough 0.6
+material eyes color #111111 rough 0.2
+
+part horse in coat
+  ellipsoid 1000 440 500 move 0 0 1020
+  add capsule radius 62 from (300, 90, 950) to (320, 100, 90) blend 40
+  add capsule radius 62 from (300, -90, 950) to (320, -100, 90) blend 40
+  add capsule radius 66 from (-320, 90, 950) to (-330, 100, 90) blend 40
+  add capsule radius 66 from (-320, -90, 950) to (-330, -100, 90) blend 40
+  add capsule radius 120 from (380, 0, 1100) to (560, 0, 1420) blend 80
+  add capsule radius 85 from (560, 0, 1450) to (760, 0, 1340) blend 60
+  add sphere radius 22 move 545 60 1530 blend 10
+  add sphere radius 22 move 545 -60 1530 blend 10
+  scale k
+
+part hooves in hoof
+  cylinder radius 62 height 70 at (320, 100, 35) (320, -100, 35) (-330, 100, 35) (-330, -100, 35)
+  scale k
+
+part mane in mane
+  tube radius 34 to 18 path (520, 0, 1520) (460, 0, 1380) (380, 0, 1210)
+  add tube radius 40 to 12 path (-430, 0, 1060) (-560, 0, 900) (-590, 0, 600)
+  scale k
+
+part eyes in eyes
+  sphere radius 16 move 650 70 1430
+  add sphere radius 16 move 650 -70 1430
+  scale k

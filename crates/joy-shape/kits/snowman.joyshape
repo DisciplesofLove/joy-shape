@@ -1,0 +1,42 @@
+// kit: snowman
+// about: a snowman: three snowballs, coal eyes and buttons, a carrot nose, stick arms, a scarf and a top hat
+// words: snowman snowmen snow-man frosty
+units mm
+let tall = 1200       // knob 150..3000 how tall, hat and all
+let k = tall/1200
+material snow color #f6f8fb rough 0.95
+material coal color #1d1d22 rough 0.6
+material carrot color #f08a2a rough 0.6
+material stick color #6b4a2e rough 0.9
+material scarf color #d23a3a rough 0.9
+material hat color #1a1a1f rough 0.5
+
+part snow in snow
+  sphere radius 260 move 0 0 250
+  add sphere radius 190 move 0 0 610 blend 40
+  add sphere radius 140 move 0 0 880 blend 30
+  scale k
+
+part nose in carrot
+  cone radius 22 top 2 height 110 turn -90 0 0 move 0 -175 885
+  scale k
+
+part eyes in coal
+  sphere radius 16 at (45, -126, 920) (-45, -126, 920)
+  add sphere radius 18 at (0, -188, 640) (0, -186, 560) (0, -252, 340)
+  scale k
+
+part arms in stick
+  tube radius 12 to 6 path (170, 0, 660) (300, 0, 760) (380, 0, 860)
+  add tube radius 12 to 6 path (-170, 0, 660) (-300, 0, 740) (-390, 0, 790)
+  scale k
+
+part scarf in scarf
+  torus radius 125 tube 30 move 0 0 775
+  add block 60 20 180 move 70 -118 700 blend 10
+  scale k
+
+part hat in hat
+  cylinder radius 150 height 16 move 0 0 990
+  add cylinder radius 95 height 170 move 0 0 1080
+  scale k

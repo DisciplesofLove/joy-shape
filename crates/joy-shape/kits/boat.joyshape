@@ -1,0 +1,34 @@
+// kit: boat
+// about: a little sailing boat: a rounded wooden hull, a deck, a mast with a white sail and a flag
+// words: boat sailboat sailing-boat dinghy yacht ship
+units mm
+let long = 600        // knob 100..12000 how long
+let k = long/600
+material hull color #b5643a rough 0.7
+material deck color #e8d6b0 rough 0.8
+material mast color #7a5532 rough 0.8
+material sail color #f7f5ef rough 0.9
+material flag color #e23b3b rough 0.7
+
+part hull in hull
+  ellipsoid 600 220 200 move 0 0 90
+  intersect block 700 300 120 move 0 0 60
+  scale k
+
+part deck in deck
+  block 480 180 12 move -10 0 124
+  scale k
+
+part mast in mast
+  cylinder radius 7 height 520 move 20 0 380
+  add cylinder radius 5 height 260 turn 0 90 0 move -110 0 190
+  scale k
+
+part sail in sail
+  prism (0, 0) (0, 460) (-230, 0) height 4 turn 90 0 0 move 15 0 200
+  add prism (0, 0) (0, 380) (150, 0) height 4 turn 90 0 0 move 30 0 200
+  scale k
+
+part flag in flag
+  prism (0, 0) (60, 18) (0, 36) height 3 turn 90 0 0 move 27 0 610
+  scale k

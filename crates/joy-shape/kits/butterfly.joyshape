@@ -1,0 +1,30 @@
+// kit: butterfly
+// about: a butterfly with its wings open: a slim body, four bright wings with spots, and two curled feelers
+// words: butterfly butterflies moth
+units mm
+let wide = 120        // knob 30..1500 how wide, wing tip to wing tip
+let k = wide/120
+material body color #2b2230 rough 0.7
+material wings color #f08a24 rough 0.6
+material spots color #fff4d6 rough 0.6
+
+part wings in wings
+  ellipsoid 70 52 4 turn 0 0 -25 turn 0 -18 0 move 34 -14 14
+  add ellipsoid 70 52 4 turn 0 0 25 turn 0 18 0 move -34 -14 14
+  add ellipsoid 50 44 4 turn 0 0 30 turn 0 -18 0 move 26 16 12
+  add ellipsoid 50 44 4 turn 0 0 -30 turn 0 18 0 move -26 16 12
+  scale k
+
+part body in body
+  capsule radius 5 from (0, -38, 6) to (0, 30, 6)
+  add sphere radius 7 move 0 -42 7 blend 3
+  add tube radius 1.6 path (2, -46, 9) (8, -58, 16) (14, -62, 14) blend 1
+  add tube radius 1.6 path (-2, -46, 9) (-8, -58, 16) (-14, -62, 14) blend 1
+  scale k
+
+part spots in spots
+  ellipsoid 14 12 2 turn 0 -18 0 move 44 -20 20
+  add ellipsoid 14 12 2 turn 0 18 0 move -44 -20 20
+  add ellipsoid 10 9 2 turn 0 -18 0 move 32 20 18
+  add ellipsoid 10 9 2 turn 0 18 0 move -32 20 18
+  scale k

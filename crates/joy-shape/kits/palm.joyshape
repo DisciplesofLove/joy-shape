@@ -1,0 +1,28 @@
+// kit: palm
+// about: a palm tree: a tall gently curving trunk, a crown of long drooping fronds and a bunch of coconuts
+// words: palm palm-tree coconut-tree palms
+units mm
+let tall = 3000       // knob 300..12000 how tall
+let k = tall/3000
+material trunk color #9a7650 rough 0.95
+material fronds color #3f9a4a rough 0.75
+material coconut color #5a3d22 rough 0.8
+
+part trunk in trunk
+  tube radius 120 to 85 path (0, 0, 0) (60, 0, 1000) (220, 0, 2000) (420, 0, 2860)
+  scale k
+
+part fronds in fronds
+  ellipsoid 680 150 26 turn 0 22 10 move 715 52 2710
+  add ellipsoid 680 150 26 turn 0 22 61 move 563 263 2710
+  add ellipsoid 680 150 26 turn 0 22 113 move 303 276 2710
+  add ellipsoid 680 150 26 turn 0 22 164 move 131 81 2710
+  add ellipsoid 680 150 26 turn 0 22 216 move 176 -175 2710
+  add ellipsoid 680 150 26 turn 0 22 267 move 405 -300 2710
+  add ellipsoid 680 150 26 turn 0 22 319 move 645 -199 2710
+  add sphere radius 110 move 420 0 2830 blend 30
+  scale k
+
+part coconuts in coconut
+  sphere radius 70 at (470, 90, 2720) (470, -90, 2720) (340, 0, 2700)
+  scale k
