@@ -8,18 +8,18 @@ material body color #2b2230 rough 0.7
 material wings color #f08a24 rough 0.6
 material spots color #fff4d6 rough 0.6
 
-part body in body
-  capsule radius 5 from (0, -38, 6) to (0, 30, 6)
-  add sphere radius 7 move 0 -42 7 blend 3
-  add tube radius 1.6 path (2, -46, 9) (8, -58, 16) (14, -62, 14) blend 1
-  add tube radius 1.6 path (-2, -46, 9) (-8, -58, 16) (-14, -62, 14) blend 1
-  scale k
-
 part wings in wings
   ellipsoid 70 52 4 turn 0 0 -25 turn 0 -18 0 move 34 -14 14
   add ellipsoid 70 52 4 turn 0 0 25 turn 0 18 0 move -34 -14 14
   add ellipsoid 50 44 4 turn 0 0 30 turn 0 -18 0 move 26 16 12
   add ellipsoid 50 44 4 turn 0 0 -30 turn 0 18 0 move -26 16 12
+  scale k
+
+part body in body
+  capsule radius 5 from (0, -38, 6) to (0, 30, 6)
+  add sphere radius 7 move 0 -42 7 blend 3
+  add tube radius 1.6 path (2, -46, 9) (8, -58, 16) (14, -62, 14) blend 1
+  add tube radius 1.6 path (-2, -46, 9) (-8, -58, 16) (-14, -62, 14) blend 1
   scale k
 
 part spots in spots

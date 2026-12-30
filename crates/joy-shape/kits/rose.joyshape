@@ -8,6 +8,14 @@ material stem color #3d7a3a rough 0.8
 material leaves color #4c9a45 rough 0.75
 material bloom color #c8203a rough 0.6
 
+part bloom in bloom
+  lathe (0, 340) (26, 348) (34, 365) (30, 385) (18, 395) (0, 392)
+  add ellipsoid 24 8 30 turn 0 0 0 move 0 -24 372 blend 6
+  add ellipsoid 24 8 30 turn 0 0 120 move 21 12 372 blend 6
+  add ellipsoid 24 8 30 turn 0 0 240 move -21 12 372 blend 6
+  add sphere radius 9 move 0 0 394 blend 6
+  scale k
+
 part stem in stem
   tube radius 5 to 4 path (0, 0, 0) (6, 0, 150) (0, 0, 330)
   add ellipsoid 22 10 30 move 0 0 335 blend 6
@@ -18,12 +26,4 @@ part leaves in leaves
   add ellipsoid 36 15 4 turn 0 25 -150 move -28 -10 220
   add capsule radius 3 from (4, 2, 140) to (16, 6, 148) blend 2
   add capsule radius 3 from (-2, -1, 212) to (-12, -4, 218) blend 2
-  scale k
-
-part bloom in bloom
-  lathe (0, 340) (26, 348) (34, 365) (30, 385) (18, 395) (0, 392)
-  add ellipsoid 24 8 30 turn 0 0 0 move 0 -24 372 blend 6
-  add ellipsoid 24 8 30 turn 0 0 120 move 21 12 372 blend 6
-  add ellipsoid 24 8 30 turn 0 0 240 move -21 12 372 blend 6
-  add sphere radius 9 move 0 0 394 blend 6
   scale k
