@@ -1,6 +1,6 @@
 // kit: flyingbird
 // about: a bird in flight: a sleek body with its wings spread wide, a fanned tail and a little beak
-// words: flying-bird bird-in-flight seagull gull eagle swallow dove hawk
+// words: flying-bird bird-in-flight birds-in-flight soaring-bird seagull gull eagle swallow dove hawk
 units mm
 let wide = 400        // knob 60..3000 how wide, wing tip to wing tip
 let k = wide/400
