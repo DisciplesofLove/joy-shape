@@ -75,7 +75,7 @@ fn split_for_a_printer_bed() {
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("bar 1:") && out.contains("bar 3:") && !out.contains("bar 4:"), "{out}");
     // What was done is said on stderr, with the other notes.
-    assert!(err.contains("cut into 3 pieces") && err.contains("pegs"), "{err}");
+    assert!(err.contains("Cut the bar into 3 pieces") && err.contains("pegs"), "{err}");
     let (code, _, err) = run(&["--check", "--split-for", "220x220"], Some(long));
     assert_eq!(code, 2);
     assert!(err.contains("220x220x250"), "{err}");
