@@ -1,6 +1,6 @@
 // kit: cactus
 // about: a cactus in a pot: a tall ribbed column with two arms bending up, a pink flower on top, standing in a clay pot
-// words: cactus cacti saguaro succulent
+// words: cactus cacti saguaro succulent potted-cactus cactus-in-a-pot cactus-in-pot
 units mm
 let tall = 400        // knob 60..3000 how tall, pot and all
 let k = tall/400
