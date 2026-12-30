@@ -228,6 +228,8 @@ the flat merge.
 * **Bringing in models (0.3, branch claude/import-models):** .stl, .obj and
   .glb read, repaired and changed by words; `simplify N`; parts marked
   imported. See [IMPORT.md](IMPORT.md).
+* **Cut to fit a printer (branch claude/split-to-fit):** fewest flat cuts,
+  pegs placed by testing the solid around each spot. See [SPLIT.md](SPLIT.md).
 * **Still to do:** rounding inside corners, and picking holes ("the holes")
   and curved faces.
 * **v3:** `.3mf` (colours and units for printers) and `.step` export, print

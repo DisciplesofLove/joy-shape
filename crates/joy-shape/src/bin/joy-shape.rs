@@ -30,6 +30,10 @@ OPTIONS
                         (overrides the file's detail line; light for big worlds)
   --part NAME           only this part in the files (repeat for more)
   --lenient             write files even when a part is not a closed solid
+  --split-for WxDxH     cut parts too big for a printer's bed (mm, e.g. 220x220x250)
+                        into pieces that fit, with pegs to line them up; the files
+                        then hold the pieces, spread apart
+  --no-pegs             with --split-for: plain cuts, no pegs
   --json                print the report as JSON (problems too)
   --language            print the Joy Shape language guide and stop
   --help                print this help and stop
@@ -51,6 +55,8 @@ struct Args {
     parts: Vec<String>,
     lenient: bool,
     json: bool,
+    split: Option<[f64; 3]>,
+    pegs: bool,
 }
 
 enum Ask {
@@ -59,7 +65,7 @@ enum Ask {
 }
 
 fn parse(argv: &[String]) -> Result<Ask, String> {
-    let mut a = Args { input: None, check: false, glb: None, stl: None, joy3d: None, png: None, view: None, size: 512, detail: None, parts: vec![], lenient: false, json: false };
+    let mut a = Args { input: None, check: false, glb: None, stl: None, joy3d: None, png: None, view: None, size: 512, detail: None, parts: vec![], lenient: false, json: false, split: None, pegs: true };
     let mut it = argv.iter();
     while let Some(arg) = it.next() {
         let mut value = |what: &str| it.next().cloned().ok_or_else(|| format!("{arg} needs {what} after it"));
@@ -68,6 +74,15 @@ fn parse(argv: &[String]) -> Result<Ask, String> {
             "--language" => return Ok(Ask::Print(GUIDE)),
             "--check" => a.check = true,
             "--lenient" => a.lenient = true,
+            "--no-pegs" => a.pegs = false,
+            "--split-for" => {
+                let v = value("a bed size like 220x220x250")?;
+                let n: Vec<f64> = v.split(['x', 'X', ',']).filter_map(|s| s.trim().parse().ok()).collect();
+                if n.len() != 3 || n.iter().any(|x| !(*x >= 10.0)) {
+                    return Err(format!("--split-for takes the bed's width x depth x height in mm, like 220x220x250, not '{v}'"));
+                }
+                a.split = Some([n[0], n[1], n[2]]);
+            }
             "--json" => a.json = true,
             "--glb" => a.glb = Some(value("a file name")?.into()),
             "--stl" => a.stl = Some(value("a file name")?.into()),
@@ -137,6 +152,14 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
             }
             return Ok(ExitCode::from(1));
         }
+    };
+    let model = match a.split {
+        Some(bed) => match joy_shape::split::split_to_fit(&model, bed, a.pegs) {
+            // Its notes come out with the model's own.
+            Ok(s) => s.model(&model),
+            Err(e) => return Err((1, e)),
+        },
+        None => model,
     };
     for p in &a.parts {
         if !model.parts.iter().any(|x| &x.name == p) {
