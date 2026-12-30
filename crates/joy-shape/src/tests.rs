@@ -505,6 +505,13 @@ fn an_open_model_is_kept_but_not_cut() {
 }
 
 #[test]
+fn a_room_sized_thing_is_told_how_much_smaller_would_print() {
+    let m = make("units mm\npart arch\n  block 2000 400 2800 move 0 0 1400\n", true).unwrap();
+    let e = split::split_to_fit(&m, [220.0, 220.0, 250.0], true).unwrap_err();
+    assert!(e.contains("2000 × 400 × 2800 mm") && e.contains("Print it smaller: at 1:8 it would be 4 pieces"), "{e}");
+}
+
+#[test]
 fn a_long_shelf_is_split_to_fit_a_bed_with_pegs() {
     // 400 long on a 220 bed: two pieces, each with room left for the pegs that stand out of it.
     let m = make("units mm\npart shelf\n  block 400 80 30 move 0 0 15\n", true).unwrap();
