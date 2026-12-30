@@ -101,7 +101,15 @@ pub fn split_to_fit(model: &Model, bed: V3, pegs: bool) -> Result<Split, String>
         // As few cuts as fit, along each side.
         let n: [usize; 3] = std::array::from_fn(|i| if size[i] <= bed_u[i] { 1 } else { (size[i] / pegged_u[i]).ceil().max(2.0) as usize });
         if n[0] * n[1] * n[2] + pieces.len() > MAX_PIECES {
-            return Err(format!("The {} would need {} pieces for this bed; the most is {MAX_PIECES}.", part.name, n[0] * n[1] * n[2]));
+            // Room-sized things: say how much smaller would print, in a handful of pieces.
+            let count = |by: f64| -> usize { (0..3).map(|i| if size[i] / by <= bed_u[i] { 1 } else { (size[i] / by / pegged_u[i]).ceil().max(2.0) as usize }).product() };
+            let smaller = [2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 15.0, 20.0, 25.0, 50.0, 100.0].into_iter().find(|by| count(*by) <= 8);
+            let mm = |v: f64| format!("{:.0}", v * k);
+            let hint = match smaller {
+                Some(by) => format!(" Print it smaller: at 1:{by} it would be {} piece{}. Or use a bigger bed.", count(by), if count(by) == 1 { "" } else { "s" }),
+                None => " Print it smaller, or use a bigger bed.".to_string(),
+            };
+            return Err(format!("The {} is {} × {} × {} mm and would need {} pieces for this bed; the most is {MAX_PIECES}.{hint}", part.name, mm(size[0]), mm(size[1]), mm(size[2]), n[0] * n[1] * n[2]));
         }
         // Cuts a hair off even spacing can miss a crack the even ones hit: try a few, keep the best.
         let mut best: Option<(Vec<Piece>, usize, usize)> = None;
@@ -120,7 +128,7 @@ pub fn split_to_fit(model: &Model, bed: V3, pegs: bool) -> Result<Split, String>
         let open = cut.iter().filter(|p| !p.check.watertight).count();
         let sides: Vec<String> = [("its width", n[0]), ("its depth", n[1]), ("its height", n[2])].iter().filter(|(_, c)| *c > 1).map(|(w, c)| format!("{c} along {w}")).collect();
         notes.push(format!(
-            "The {} was cut into {} pieces ({}){}.",
+            "Cut the {} into {} pieces ({}){}.",
             part.name,
             cut.len(),
             sides.join(", "),
