@@ -7,6 +7,11 @@ made from `cargo metadata` on 2026-12-26.
 **Rule:** only permissive licences: MIT, Apache-2.0, BSD, Zlib, 0BSD,
 Unlicense, and the Unicode data licence. Nothing GPL, LGPL, AGPL or MPL.
 
+`joy-shape-maker` (the maker library and the `joy-shape-mcp` program) adds
+no crate of its own: it uses `joy-shape`, `anyhow`, `serde` and
+`serde_json`, all listed below. Its zip writer (for .3mf), CRC-32, base64
+and JSON-RPC are written here.
+
 ## Built into the library and the program (24)
 
 The direct dependencies are `anyhow`, `serde`, `serde_json`, `png` and
