@@ -46,6 +46,10 @@ pub struct Recipe {
     pub taste: String,
     /// Parts that move: a lid on a hinge, a drawer that slides.
     pub moves: Vec<Move>,
+    /// An action this thing starts when pressed (in Joy Create, a Joy Flow's id), or empty.
+    pub flow: String,
+    /// That action's name, as its owner knows it.
+    pub flow_name: String,
     /// The model file it was brought in from (its name), or empty when it was
     /// made here. A thing brought in is marked so, and isn't offered for sale.
     pub imported: String,
@@ -284,7 +288,7 @@ pub fn kit_recipe(words: &str, ask: &KitAsk, by: &str) -> Recipe {
     }
 }
 
-fn title_of(kit: &str) -> String {
+pub fn title_of(kit: &str) -> String {
     match kit {
         "doorframe" => "Door frame".into(),
         "frame" => "Picture frame".into(),

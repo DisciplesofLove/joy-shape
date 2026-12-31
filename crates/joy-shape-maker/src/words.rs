@@ -42,7 +42,7 @@ fn tokens(text: &str) -> Vec<String> {
     out
 }
 
-fn singular(w: &str) -> String {
+pub fn singular(w: &str) -> String {
     if w.ends_with("ves") && w.len() > 4 {
         format!("{}f", &w[..w.len() - 3])
     } else if w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") {
