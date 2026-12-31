@@ -121,12 +121,13 @@ impl Server {
                 let (sa, sb) = (crate::size_mm(&ma, &[1.0; 3]), crate::size_mm(&mb, &[1.0; 3]));
                 let (pa, pb) = (ma.part_names(), mb.part_names());
                 let vol = |m: &Model| m.parts.iter().map(|p| p.check.volume).sum::<f64>() * m.unit.mm().powi(3) / 1000.0;
+                let ratio = [0, 1, 2].map(|i| if sa[i] > 0.0 { r1(sb[i] / sa[i] * 100.0) / 100.0 } else { 0.0 });
                 let words = json!({
                     "a": { "name": ta.name, "size_mm": sa.map(r1), "volume_cm3": r1(vol(&ma)), "parts": pa },
                     "b": { "name": tb.name, "size_mm": sb.map(r1), "volume_cm3": r1(vol(&mb)), "parts": pb },
                     "only_in_a": pa.iter().filter(|p| !pb.contains(p)).collect::<Vec<_>>(),
                     "only_in_b": pb.iter().filter(|p| !pa.contains(p)).collect::<Vec<_>>(),
-                    "b_over_a_size": [0, 1, 2].map(|i| if sa[i] > 0.0 { r1(sb[i] / sa[i] * 100.0) / 100.0 } else { 0.0 }),
+                    "b_over_a_size": ratio,
                 });
                 let pics = |t: &Thing, m: &Model| image(&preview::png_with(&crate::dressed(m, &t.now), 512, Some(View::Corner), &t.now.files()));
                 Ok(vec![text(&serde_json::to_string_pretty(&words).unwrap_or_default()), pics(&ta, &ma), pics(&tb, &mb)])
@@ -153,6 +154,7 @@ impl Server {
             }
             "export" => {
                 let t = self.load(a)?;
+                let root = self.shown_root();
                 let m = self.finished(&t)?;
                 let format = a["format"].as_str().unwrap_or("glb").trim_start_matches('.').to_lowercase();
                 let pics = t.now.files();
@@ -168,7 +170,7 @@ impl Server {
                     "joyshape" | "source" => vec![self.write(&format!("{}.joyshape", t.name), t.now.source().map_err(|e| format!("{e:#}"))?.as_bytes())?],
                     f => return Err(format!("There is no export format {f}. Use glb, stl, 3mf, joy3d or joyshape.")),
                 };
-                Ok(vec![text(&serde_json::to_string_pretty(&json!({ "wrote": wrote })).unwrap_or_default())])
+                Ok(vec![text(&serde_json::to_string_pretty(&json!({ "wrote": wrote, "in": root })).unwrap_or_default())])
             }
             "list" => {
                 let mut names: Vec<String> = std::fs::read_dir(self.root.join("things")).map(|d| d.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json").map(String::from)).collect()).unwrap_or_default();
@@ -359,22 +361,28 @@ impl Server {
     fn write(&self, file: &str, bytes: &[u8]) -> Result<String, Fail> {
         let path = self.root.join("exports").join(file);
         std::fs::write(&path, bytes).map_err(|e| format!("I couldn't write {file}: {e}"))?;
-        Ok(path.to_string_lossy().into_owned())
+        Ok(format!("exports/{file}"))
     }
 
     /// A path inside the workspace, from one given relative to it.
     fn inside(&self, rel: &str) -> Result<PathBuf, Fail> {
         let p = Path::new(rel);
         if rel.trim().is_empty() || p.is_absolute() || p.components().any(|c| !matches!(c, Component::Normal(_))) {
-            return Err(format!("{rel}: give a path inside the workspace ({}), from there, with no .. and no drive.", self.root.display()));
+            return Err(format!("{rel}: give a path inside the workspace ({}), from there, with no .. and no drive.", self.shown_root()));
         }
         let full = self.root.join(p);
         // A link that leads out of the workspace is refused too.
         match full.canonicalize() {
             Ok(c) if c.starts_with(&self.root) => Ok(c),
             Ok(_) => Err(format!("{rel} leads outside the workspace.")),
-            Err(_) => Err(format!("There is no {rel} in the workspace ({}).", self.root.display())),
+            Err(_) => Err(format!("There is no {rel} in the workspace ({}).", self.shown_root())),
         }
+    }
+
+    /// The workspace folder as a person writes it (no Windows `\\?\` prefix).
+    pub fn shown_root(&self) -> String {
+        let s = self.root.to_string_lossy();
+        s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
     }
 
     fn fresh(&self, title: &str) -> String {
@@ -488,7 +496,7 @@ fn tools() -> Vec<Value> {
 /// Serves MCP over stdin and stdout until stdin closes. Logs go to stderr.
 pub fn serve_stdio(root: &Path) -> std::io::Result<()> {
     let mut s = Server::new(root)?;
-    eprintln!("joy-shape MCP server: workspace {}", s.root.display());
+    eprintln!("joy-shape MCP server: workspace {}", s.shown_root());
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
     for line in stdin.lock().lines() {

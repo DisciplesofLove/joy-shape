@@ -6,6 +6,7 @@
 use anyhow::{anyhow, Result};
 use joy_shape::kits;
 use serde::{Deserialize, Serialize};
+use crate::words::KitAsk;
 use std::path::Path;
 
 /// How a thing is made: the Joy Shape text and everything that went into it.
@@ -264,8 +265,7 @@ pub fn size_words(mm: &[f64; 3]) -> String {
     format!("{} × {} × {} {}", f(mm[0]), f(mm[1]), f(mm[2]), if big { "m" } else { "cm" })
 }
 
-/// How the second of two kits stands against the first.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// A recipe that fills `ask`'s kit.
 pub fn kit_recipe(words: &str, ask: &KitAsk, by: &str) -> Recipe {
     let title = kits::all().into_iter().find(|k| k.name == ask.kit).map(|k| title_of(&k.name)).unwrap_or_else(|| title_of(&ask.kit));
     Recipe {
@@ -300,7 +300,7 @@ pub fn a_or_an(word: &str) -> &'static str {
 }
 
 /// What a stretch did, in one word.
-fn stretch_word(s: &[f64; 3]) -> &'static str {
+pub fn stretch_word(s: &[f64; 3]) -> &'static str {
     let up = |v: f64| v > 1.0 + 1e-9;
     let down = |v: f64| v < 1.0 - 1e-9;
     if s.iter().all(|v| up(*v)) {
@@ -321,5 +321,3 @@ fn stretch_word(s: &[f64; 3]) -> &'static str {
         "shallower"
     }
 }
-
-/// Which way a move went, in words.

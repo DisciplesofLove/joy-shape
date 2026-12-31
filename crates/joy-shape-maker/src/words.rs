@@ -3,6 +3,7 @@
 //! poses and sizes, and changes said in words ("taller", "give it spots",
 //! "paint the legs black"). No model is needed for any of it.
 
+use crate::recipe::Move;
 use joy_shape::kits;
 
 fn number(w: &str) -> Option<f64> {
@@ -194,7 +195,7 @@ pub fn look_of(name: &str) -> Option<Look> {
 }
 
 /// The grain a kit's own material gets, from its name ("wood", "stone").
-fn grain_of_material(name: &str) -> Grain {
+pub fn grain_of_material(name: &str) -> Grain {
     let n = name.to_lowercase();
     if ["wood", "oak", "walnut", "pine", "timber", "plank", "board"].iter().any(|w| n.contains(w)) {
         Grain::Wood
@@ -441,7 +442,7 @@ fn one_slip(a: &str, b: &str) -> bool {
     match a.len() as i64 - b.len() as i64 {
         0 => {
             let diff: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
-            (diff.len() == 2 && diff[1] == diff[0] + 1 && a[diff[0]] == b[diff[1]] && a[diff[1]] == b[diff[0]])
+            diff.len() == 2 && diff[1] == diff[0] + 1 && a[diff[0]] == b[diff[1]] && a[diff[1]] == b[diff[0]]
         }
         1 | -1 => {
             let (long, short) = if a.len() > b.len() { (&a, &b) } else { (&b, &a) };
@@ -762,5 +763,3 @@ pub fn moving_of(text: &str) -> Option<Change> {
     let kind = if kind == "hinge" && usual.kind == "slide" && !w.iter().any(|x| x.starts_with("hinge") || x.starts_with("swing")) { "slide" } else { kind };
     Some(Change::Moving(part, kind.to_string(), side))
 }
-
-/// Starts the Joy Flow a made thing is tied to. Returns what was started.

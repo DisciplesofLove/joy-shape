@@ -102,7 +102,3 @@ pub fn pattern_at(kind: &str, p: [f64; 3], long_axis: usize) -> f64 {
         _ => 0.0,
     }
 }
-
-/// Words that clearly ask to change the thing ("give it legs", "add a
-/// handle", "make it look like a race car"); only these go to a model as a
-/// change when the thing is pointed at.

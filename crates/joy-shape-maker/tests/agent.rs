@@ -104,8 +104,12 @@ fn an_agent_makes_ten_things_looks_fixes_and_exports() {
     let before = a.ok("inspect", json!({ "name": "lamp" }))["size_mm"][2].as_f64().unwrap();
     let r = a.ok("change", json!({ "name": "lamp", "words": "make it taller" }));
     assert!(r["size_mm"][2].as_f64().unwrap() > before * 1.1, "{r}");
-    let r = a.ok("change", json!({ "name": "table", "words": "make it red", "part": "legs" }));
-    assert!(r["recipe"]["paint"].to_string().contains("legs"), "{r}");
+    // A part by the name inspect gives it.
+    let parts = a.ok("inspect", json!({ "name": "mug" }))["parts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert!(parts.len() >= 2, "{parts:?}");
+    let part = parts.last().unwrap().clone();
+    let r = a.ok("change", json!({ "name": "mug", "words": "make it black", "part": part }));
+    assert!(r["recipe"]["paint"].to_string().contains(&part), "{r}");
     let r = a.ok("change", json!({ "name": "shelf", "knobs": { "shelves": 3 } }));
     assert!(r["recipe"]["knobs"].to_string().contains("\"shelves\",3"), "{r}");
     a.ok("change", json!({ "name": "teddy", "words": "give it black stripes" }));
@@ -118,13 +122,14 @@ fn an_agent_makes_ten_things_looks_fixes_and_exports() {
     // Print: check, split to a small bed, every file format.
     let p = a.ok("print_check", json!({ "name": "mug" }));
     assert!(p["says"].as_str().is_some(), "{p}");
-    let s = a.ok("split", json!({ "name": "shelf", "printer": "180x180x180" }));
+    let s = a.ok("split", json!({ "name": "table", "printer": "300x300x300" }));
     assert!(s["pieces"].as_array().unwrap().len() > 1, "{s}");
     for (name, format) in [("teddy", "glb"), ("mug", "stl"), ("chair", "3mf"), ("cat", "joy3d"), ("stool", "joyshape")] {
         let r = a.ok("export", json!({ "name": name, "format": format }));
         for f in r["wrote"].as_array().unwrap() {
-            let f = std::path::Path::new(f.as_str().unwrap());
-            assert!(f.starts_with(dir.path().canonicalize().unwrap()) && f.metadata().unwrap().len() > 100, "{f:?}");
+            let f = f.as_str().unwrap();
+            assert!(f.starts_with("exports/") && !f.contains(".."), "{f}");
+            assert!(dir.path().join(f).metadata().unwrap().len() > 100, "{f}");
         }
     }
 
@@ -143,6 +148,8 @@ fn an_agent_makes_ten_things_looks_fixes_and_exports() {
     assert!(err && why.contains("can't be a name"), "{why}");
 
     if let Ok(out) = std::env::var("JOY_SHAPE_TRANSCRIPT") {
-        std::fs::write(out, format!("# A scripted agent session with joy-shape-mcp\n\nWritten by `cargo test -p joy-shape-maker --test agent` with JOY_SHAPE_TRANSCRIPT set. Long answers are cut at 900 characters; pictures are left out.\n\n{}", a.log.join("\n"))).unwrap();
+        let root = a.server.shown_root();
+        let log = a.log.join("\n").replace(&root.replace('\\', "\\\\"), "<workspace>").replace(&root, "<workspace>");
+        std::fs::write(out, format!("# A scripted agent session with joy-shape-mcp\n\nWritten by `cargo test -p joy-shape-maker --test agent` with JOY_SHAPE_TRANSCRIPT set. Long answers are cut at 900 characters; pictures are left out. The workspace folder is shown as `<workspace>`.\n\n{log}")).unwrap();
     }
 }

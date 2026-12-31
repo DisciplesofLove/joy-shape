@@ -2,6 +2,7 @@
 //! Joy Space), plus the stand-alone pieces: finish, dressed, change, make.
 
 use crate::design::*;
+#[allow(unused_imports)]
 use crate::pattern::*;
 use crate::recipe::*;
 use crate::words::*;
