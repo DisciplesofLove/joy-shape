@@ -24,6 +24,10 @@ OPTIONS
   --joy3d OUT.glb       a Joy 3D world object: .glb standing on its base at 0,0,0,
                         plus OUT.json with the add command for a Joy 3D world
   --png OUT.png         a preview picture
+  --render OUT.png      a lit picture: sun, sky, soft shadows, a floor (slower;
+                        --size up to 1600, --angle for the camera)
+  --angle A             for --render: corner, front, right, back, left, top, low,
+                        or TURN,TILT in degrees (default corner)
   --view all|front|right|top|corner   which preview (default all: four views)
   --size N              preview size in pixels (default 512, 64 to 2048)
   --detail light|normal|heavy         how many sides round things get
@@ -49,6 +53,8 @@ struct Args {
     stl: Option<PathBuf>,
     joy3d: Option<PathBuf>,
     png: Option<PathBuf>,
+    render: Option<PathBuf>,
+    angle: (f64, f64),
     view: Option<View>,
     size: u32,
     detail: Option<Detail>,
@@ -65,7 +71,7 @@ enum Ask {
 }
 
 fn parse(argv: &[String]) -> Result<Ask, String> {
-    let mut a = Args { input: None, check: false, glb: None, stl: None, joy3d: None, png: None, view: None, size: 512, detail: None, parts: vec![], lenient: false, json: false, split: None, pegs: true };
+    let mut a = Args { input: None, check: false, glb: None, stl: None, joy3d: None, png: None, render: None, angle: (30.0, 22.0), view: None, size: 512, detail: None, parts: vec![], lenient: false, json: false, split: None, pegs: true };
     let mut it = argv.iter();
     while let Some(arg) = it.next() {
         let mut value = |what: &str| it.next().cloned().ok_or_else(|| format!("{arg} needs {what} after it"));
@@ -88,6 +94,11 @@ fn parse(argv: &[String]) -> Result<Ask, String> {
             "--stl" => a.stl = Some(value("a file name")?.into()),
             "--joy3d" => a.joy3d = Some(value("a file name")?.into()),
             "--png" => a.png = Some(value("a file name")?.into()),
+            "--render" => a.render = Some(value("a file name")?.into()),
+            "--angle" => {
+                let v = value("an angle")?;
+                a.angle = joy_shape::render::Shot::angle(&v).ok_or_else(|| format!("--angle takes corner, front, right, back, left, top, low or TURN,TILT, not '{v}'"))?;
+            }
             "--part" => a.parts.push(value("a part name")?),
             "--view" => {
                 let v = value("all, front, right, top or corner")?;
@@ -193,6 +204,10 @@ fn run(a: Args) -> Result<ExitCode, (u8, String)> {
         }
         if let Some(p) = &a.png {
             write(p, preview::png_with(&model, a.size, a.view, &pictures))?;
+        }
+        if let Some(p) = &a.render {
+            let shot = joy_shape::render::Shot { size: a.size.min(1600), turn: a.angle.0, tilt: a.angle.1, ..Default::default() };
+            write(p, joy_shape::render::png_with(&model, &shot, &pictures))?;
         }
     }
     let mut report = model.report();
