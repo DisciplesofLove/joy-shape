@@ -113,7 +113,8 @@ impl Move {
 
     /// How a part with these points (shut) moves to open, in Joy Shape's axes.
     pub fn motion(&self, pos: &[[f64; 3]]) -> Option<Motion> {
-        if pos.is_empty() {
+        // A part that keeps moving has no open place: it moves in the file (see `keep_anims`).
+        if pos.is_empty() || crate::words::keeps_moving(&self.kind) {
             return None;
         }
         let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);

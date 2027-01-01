@@ -120,7 +120,8 @@ at furniture, household things, toys, simple characters, signs and parts
 to print. Compared with a full 3D suite such as Blender it has no:
 
 - sculpting (pushing and pulling a surface by brush);
-- rigging, bones or animation (parts can open on a hinge or slide, nothing more);
+- rigging or bones: parts can open on a hinge or slide, and keep moving in
+  the .glb (spin, wag, flap, bob), but nothing bends;
 - material node graphs (a part has one colour, metal, roughness, glow,
   clearness, a pattern or a picture);
 - rendered pictures with real light: `look` is a fast software preview

@@ -166,7 +166,10 @@ impl Server {
                 let format = a["format"].as_str().unwrap_or("glb").trim_start_matches('.').to_lowercase();
                 let pics = t.now.files();
                 let wrote = match format.as_str() {
-                    "glb" => vec![self.write(&format!("{}.glb", t.name), &export::glb_with(&crate::dressed(&m, &t.now), &[], &pics))?],
+                    "glb" => {
+                        let (d, anims) = crate::moving(&t.now, &crate::dressed(&m, &t.now));
+                        vec![self.write(&format!("{}.glb", t.name), &export::glb_animated(&d, &[], &pics, &anims))?]
+                    }
                     "stl" => vec![self.write(&format!("{}.stl", t.name), &export::stl(&m, &[]))?],
                     "3mf" => vec![self.write(&format!("{}.3mf", t.name), &print::three_mf(&print::solids(&m), &t.now.title))?],
                     "joy3d" | "joy-3d" | "joy 3d" => {
