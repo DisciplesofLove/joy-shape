@@ -114,6 +114,9 @@
   moving part turns about its own middle or joint (a part of many pieces,
   like four wheels, moves piece by piece). Kits whose tail is part of the
   body (dog, cat) can't wag it yet.
+- **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
+  maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
+  request, requests from other sites' web pages refused. No new dependencies.
 
 ## 0.1.0 (2026-12-26)
 
