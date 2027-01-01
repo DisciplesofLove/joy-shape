@@ -509,6 +509,18 @@ fn tools() -> Vec<Value> {
 }
 
 /// Serves MCP over stdin and stdout until stdin closes. Logs go to stderr.
+/// The answer to one message (or a batch) as text; None when nothing is owed (notifications).
+pub fn answer(s: &mut Server, text: &str) -> Option<Value> {
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Array(batch)) => {
+            let r: Vec<Value> = batch.iter().filter_map(|m| s.handle(m)).collect();
+            (!r.is_empty()).then(|| Value::Array(r))
+        }
+        Ok(msg) => s.handle(&msg),
+        Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("That isn't JSON: {e}") } })),
+    }
+}
+
 pub fn serve_stdio(root: &Path) -> std::io::Result<()> {
     let mut s = Server::new(root)?;
     eprintln!("joy-shape MCP server: workspace {}", s.shown_root());
@@ -519,15 +531,7 @@ pub fn serve_stdio(root: &Path) -> std::io::Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Array(batch)) => {
-                let r: Vec<Value> = batch.iter().filter_map(|m| s.handle(m)).collect();
-                (!r.is_empty()).then(|| Value::Array(r))
-            }
-            Ok(msg) => s.handle(&msg),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("That isn't JSON: {e}") } })),
-        };
-        if let Some(r) = reply {
+        if let Some(r) = answer(&mut s, &line) {
             writeln!(out, "{r}")?;
             out.flush()?;
         }

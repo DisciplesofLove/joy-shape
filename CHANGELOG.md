@@ -108,6 +108,9 @@
   with no model ("make the seat bigger", "move the lamp up", "turn the
   head"). `make_quick` shows that first look while a designer works, and
   keeps designer answers in a cache folder, so asking again is instant.
+- **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
+  maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
+  request, requests from other sites' web pages refused. No new dependencies.
 
 ## 0.1.0 (2026-12-26)
 
