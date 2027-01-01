@@ -28,6 +28,17 @@ part mug in glaze
 
 ![mug](docs/samples/mug.png)
 
+## For agents (MCP)
+
+`joy-shape-mcp` (in `crates/joy-shape-maker`) is the maker as an MCP server:
+make things from plain words or Joy Shape, look at them as pictures, change
+them in words, check them for printing, split them to fit a printer, and
+export .glb, .stl, colour .3mf or Joy 3D objects. It works in one workspace
+folder, with no network. See `docs/AGENTS.md`.
+
+    cargo build --release -p joy-shape-maker
+    joy-shape-mcp --workspace ./shapes-work
+
 ## Build and run
 
     cargo build --release

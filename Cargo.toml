@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/joy-shape"]
+members = ["crates/joy-shape", "crates/joy-shape-maker"]
 resolver = "2"
 
 [profile.release]

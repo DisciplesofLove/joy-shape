@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **The maker on its own, for any agent:** a new crate, `joy-shape-maker`,
+  holds the maker that was inside Joy Create: plain words fill a kit (sizes,
+  counts, colours, patterns, poses), recipes change by words ("taller",
+  "paint the legs black", "give it spots"), looks are checked with fixes,
+  print checks, .stl and colour .3mf files. An optional designer function
+  writes what no kit fits; it works without one.
+- **`joy-shape-mcp`:** an MCP server (stdio) over the maker, with tools
+  language, kits, make, change, inspect, look (PNG pictures), compare,
+  import, print_check, split, export and list. It works only inside a
+  workspace folder, opens no network and runs no program. See
+  `docs/AGENTS.md`.
+- **Colour 3MF:** each part keeps its colour as a 3MF base material.
 - **16 more kits, 64 in all:** rabbit, horse, elephant, dinosaur, dragon,
   flyingbird (a bird in flight), butterfly, cactus, palm, rose, snowman,
   robot, boat, plane, guitar and snail. Animals have simple friendly faces
