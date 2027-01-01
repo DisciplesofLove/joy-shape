@@ -83,6 +83,9 @@ A client config entry:
 
 1. Try `make` with plain words first. If a kit fits, the thing is made at
    once and is already a checked solid.
+   Something no kit has but one is close to (an owl, a truck) is made from
+   the closest kit at once, with a `note` saying so: keep it, change it,
+   or write your own.
 2. When no kit fits, the error says so and lists the kits. Read `language`,
    then write the thing as `source`: one `part` per piece or material, named
    by what it is (seat, leg, lid). `kits` and `inspect` on a kit thing show
@@ -91,7 +94,8 @@ A client config entry:
    `inspect` gives the numbers, and `looks_wrong` lists what seems off
    (floating parts, sizes far from usual for that kind of thing, lopsided),
    each with a fix.
-4. Fix by `change`: words for simple changes, `knobs` for a kit, new
+4. Fix by `change`: words for simple changes (one part too: "make the
+   seat bigger", "move the lamp up", "turn the head" need no model), `knobs` for a kit, new
    `source` for anything else. Each change is one `undo` step.
 5. `print_check` before printing, `split` when it is too big for the bed,
    then `export`.
@@ -116,7 +120,8 @@ at furniture, household things, toys, simple characters, signs and parts
 to print. Compared with a full 3D suite such as Blender it has no:
 
 - sculpting (pushing and pulling a surface by brush);
-- rigging, bones or animation (parts can open on a hinge or slide, nothing more);
+- rigging or bones: parts can open on a hinge or slide, and keep moving in
+  the .glb (spin, wag, flap, bob), but nothing bends;
 - material node graphs (a part has one colour, metal, roughness, glow,
   clearness, a pattern or a picture);
 - rendered pictures with real light: `look` is a fast software preview

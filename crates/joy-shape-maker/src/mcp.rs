@@ -166,7 +166,10 @@ impl Server {
                 let format = a["format"].as_str().unwrap_or("glb").trim_start_matches('.').to_lowercase();
                 let pics = t.now.files();
                 let wrote = match format.as_str() {
-                    "glb" => vec![self.write(&format!("{}.glb", t.name), &export::glb_with(&crate::dressed(&m, &t.now), &[], &pics))?],
+                    "glb" => {
+                        let (d, anims) = crate::moving(&t.now, &crate::dressed(&m, &t.now));
+                        vec![self.write(&format!("{}.glb", t.name), &export::glb_animated(&d, &[], &pics, &anims))?]
+                    }
                     "stl" => vec![self.write(&format!("{}.stl", t.name), &export::stl(&m, &[]))?],
                     "3mf" => vec![self.write(&format!("{}.3mf", t.name), &print::three_mf(&print::solids(&m), &t.now.title))?],
                     "joy3d" | "joy-3d" | "joy 3d" => {
@@ -191,9 +194,13 @@ impl Server {
     fn make(&mut self, a: &Value) -> Result<Vec<Value>, Fail> {
         let words = a["words"].as_str().unwrap_or("").trim();
         let source = a["source"].as_str().unwrap_or("");
+        let mut note = None;
         let r = if !source.trim().is_empty() {
             let r = crate::written(source, if words.is_empty() { "a shape" } else { words }, "agent");
             check_source(&r)?;
+            r
+        } else if let Some((r, how)) = crate::from_words(words).is_none().then(|| crate::close(words)).flatten() {
+            note = Some(format!("No kit is made for this; this is {how}. For a truer one, call make again with source (Joy Shape text), starting from this recipe."));
             r
         } else if words.is_empty() {
             return Err("make needs words (\"a table 1.2 m wide in oak\") or source (Joy Shape text; see the language tool).".into());
@@ -212,7 +219,11 @@ impl Server {
         let t = Thing { name, now: r, before: vec![] };
         let m = self.finished(&t)?;
         self.save(&t)?;
-        Ok(vec![text(&serde_json::to_string_pretty(&self.about(&t, &m)).unwrap_or_default())])
+        let mut about = self.about(&t, &m);
+        if let Some(n) = note {
+            about["note"] = json!(n);
+        }
+        Ok(vec![text(&serde_json::to_string_pretty(&about).unwrap_or_default())])
     }
 
     fn change(&mut self, a: &Value) -> Result<Vec<Value>, Fail> {

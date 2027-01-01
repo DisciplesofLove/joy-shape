@@ -132,6 +132,36 @@ pub fn apply(now: &Recipe, c: &Change) -> Result<(Recipe, String)> {
             next.extra.push((String::new(), format!("subtract cylinder radius {r:.2} height {h:.2} move {:.2} {:.2} {:.2}", c[0], c[1], c[2])));
             "Cut a hole in the middle of {}".to_string()
         }
+        Change::Moving(part, kind, _) if crate::words::keeps_moving(kind) || kind == "still" => {
+            let ps = parts()?;
+            // Every part the word names: "the wheels" are all four.
+            let w = part.trim().to_lowercase();
+            let w1 = w.trim_end_matches('s').to_string();
+            let mut hit: Vec<String> = ps.iter().filter(|p| {
+                let p = p.to_lowercase();
+                p == w || p.trim_end_matches('s') == w1 || p.starts_with(&w1) || p.split(['_', '-', ' ']).any(|bit| bit.trim_end_matches('s') == w1)
+            }).cloned().collect();
+            if hit.is_empty() {
+                hit.extend(part_named(&ps, part));
+            }
+            if hit.is_empty() {
+                bail!("It has no part called {part}. Its parts are {}.", ps.join(", "));
+            }
+            next.moves.retain(|m| !hit.contains(&m.part));
+            if kind != "still" {
+                for h in &hit {
+                    next.moves.push(Move { part: h.clone(), kind: kind.clone(), side: String::new(), open: true });
+                }
+            }
+            let names = if hit.len() == 1 { format!("the {}", hit[0]) } else { format!("the {} ({} parts)", part.trim(), hit.len()) };
+            match kind.as_str() {
+                "still" => format!("Stopped {names} of {{}}"),
+                "spin" => format!("Now {names} of {{}} keep spinning"),
+                "wag" => format!("Now {names} of {{}} keep wagging"),
+                "wave" => format!("Now {names} of {{}} keep waving"),
+                _ => format!("Now {names} of {{}} keep bobbing"),
+            }
+        }
         Change::Moving(part, kind, side) => {
             let ps = parts()?;
             let part = part_named(&ps, part).ok_or_else(|| anyhow!("It has no part called {part}. Its parts are {}.", ps.join(", ")))?;
@@ -172,4 +202,75 @@ pub fn apply(now: &Recipe, c: &Change) -> Result<(Recipe, String)> {
         Change::Ask(w) => bail!("\"{w}\" needs a designer: rewrite the recipe's Joy Shape yourself, or let a model change it."),
     };
     Ok((next, said))
+}
+
+/// A change to one part that needs no designer: bigger or smaller, longer,
+/// taller, moved ("move it up") or turned, about the part's own middle. The
+/// part gets plain lines at its end (move, scale, turn), so the recipe stays
+/// readable and undo works as for any change. None for other changes.
+pub fn on_part(now: &Recipe, part: &str, c: &Change) -> Option<Result<(Recipe, String)>> {
+    if !matches!(c, Change::Stretch(_) | Change::Move(_) | Change::Turn(_)) {
+        return None;
+    }
+    Some((|| {
+        let m = now.make(false).map_err(|p| anyhow!(plain(&p)))?;
+        let names = m.part_names();
+        let name = part_named(&names, part).ok_or_else(|| anyhow!("It has no part called {part}. Its parts are {}.", names.join(", ")))?;
+        let p = m.parts.iter().find(|p| p.name == name).ok_or_else(|| anyhow!("It has no part called {part}."))?;
+        let (lo, hi) = (p.check.min, p.check.max);
+        let c0 = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
+        // How big the whole thing is, for how far "a bit" goes.
+        let (mut wlo, mut whi) = ([f64::MAX; 3], [f64::MIN; 3]);
+        for q in &m.parts {
+            for a in 0..3 {
+                wlo[a] = wlo[a].min(q.check.min[a]);
+                whi[a] = whi[a].max(q.check.max[a]);
+            }
+        }
+        let whole = (0..3).map(|a| whi[a] - wlo[a]).fold(0.0f64, f64::max).max(1e-9);
+        let f = |v: f64| {
+            let r = (v * 1000.0).round() / 1000.0;
+            if r == 0.0 { "0".to_string() } else { format!("{r}") }
+        };
+        let around = |line: String| -> Vec<String> { vec![format!("move {} {} {}", f(-c0[0]), f(-c0[1]), f(-c0[2])), line, format!("move {} {} {}", f(c0[0]), f(c0[1]), f(c0[2]))] };
+        let (lines, did) = match c {
+            Change::Stretch(s) => {
+                // "Longer" means along the part's own longest side, not the thing's width.
+                let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+                let mut s = *s;
+                let mut word = stretch_word(&s);
+                let one_way = (0..3).filter(|&a| (s[a] - 1.0).abs() > 1e-9).count() == 1 && (s[0] - 1.0).abs() > 1e-9;
+                if one_way {
+                    let longest = if size[0] >= size[1] && size[0] >= size[2] { 0 } else if size[1] >= size[2] { 1 } else { 2 };
+                    let k = s[0];
+                    if k > 1.0 {
+                        // Longer along its own length.
+                        s = [1.0; 3];
+                        s[longest] = k;
+                        word = "longer";
+                    } else {
+                        // Thinner across its length.
+                        s = [k; 3];
+                        s[longest] = 1.0;
+                        word = "thinner";
+                    }
+                }
+                (around(format!("scale {} {} {}", f(s[0]), f(s[1]), f(s[2]))), format!("Made the {name} {word}"))
+            }
+            Change::Move(d) => {
+                // Room steps (0.6 a move) become a tenth of the thing's size: right, up, towards you.
+                let by = whole * 0.1 / 0.6;
+                let v = [d[0] as f64 * by, -(d[2] as f64) * by, d[1] as f64 * by];
+                let way = if d[1] > 0.0 { "up" } else if d[1] < 0.0 { "down" } else if d[0] > 0.0 { "right" } else if d[0] < 0.0 { "left" } else if d[2] > 0.0 { "forward" } else { "back" };
+                (vec![format!("move {} {} {}", f(v[0]), f(v[1]), f(v[2]))], format!("Moved the {name} {way}"))
+            }
+            Change::Turn(a) => (around(format!("turn 0 0 {}", f(*a))), format!("Turned the {name} {:.0}°", a.abs())),
+            _ => unreachable!(),
+        };
+        let mut next = now.clone();
+        for l in lines {
+            next.extra.push((name.clone(), l));
+        }
+        Ok((next, did))
+    })())
 }

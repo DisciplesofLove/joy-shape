@@ -102,12 +102,18 @@
   curves cut a little differently. Every capital and digit is tested in
   both fonts at every curve setting.
 - 49 unit tests.
-- **Cleaner cuts for printing:** `split` cuts by clipping triangles against
-  flat planes and capping the cut (new `slice` module), with pegs and holes
-  cut into the cap, instead of solid booleans per piece. The cloud kit
-  split for a 220 × 220 × 250 mm bed used to leave 5 of its 51 pieces open
-  and took 73 s; now all 51 are closed, in 11 s. Other kits come out the
-  same, and faster (teddy 7.9 → 2.4 s, dog 14.7 → 6.9 s on a 120 mm bed).
+- **Faster making:** things no kit has get the closest kit at once (an owl
+  starts from the bird, a truck from the car, a wolf from the dog), said
+  plainly as a first look. One part grows, shrinks, moves or turns by words
+  with no model ("make the seat bigger", "move the lamp up", "turn the
+  head"). `make_quick` shows that first look while a designer works, and
+  keeps designer answers in a cache folder, so asking again is instant.
+- **Parts that keep moving:** "make the wheels spin", "make the fan turn",
+  "make the wings flap", "make the tail wag", "make it bob"; "stop the
+  wheels" stops them. The .glb file carries a looping animation: each
+  moving part turns about its own middle or joint (a part of many pieces,
+  like four wheels, moves piece by piece). Kits whose tail is part of the
+  body (dog, cat) can't wag it yet.
 - **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
   maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
   request, requests from other sites' web pages refused. No new dependencies.
