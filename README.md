@@ -46,6 +46,7 @@ folder, with no network. See `docs/AGENTS.md`.
 
     joy-shape mug.joyshape --check                    is every part a closed solid?
     joy-shape mug.joyshape --glb mug.glb --png mug.png
+    joy-shape mug.joyshape --render mug-lit.png --angle corner --size 1200
     joy-shape mug.joyshape --stl mug.stl              for slicers
     joy-shape mug.joyshape --joy3d world/mug.glb --detail light
     cat mug.joyshape | joy-shape - --json             report (or problems) as JSON
