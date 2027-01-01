@@ -2,12 +2,6 @@
 
 ## Unreleased
 
-- **Tails that wag:** the dog and cat kits have their tail as its own part,
-  so "make the tail wag" swings it about where it joins the body.
-- **On or in:** "a lamp on a crate" rests on the crate's rim; "a lamp in a
-  crate" stands on its floor inside. Anything walled on all four sides
-  counts; a chair seat (a back on one side only) doesn't, so a teddy on a
-  chair still sits on the seat. "X with a Y in it" works too.
 - **Lit pictures:** `render` draws a finished picture on the CPU: a sun and an
   open sky, soft shadows, less light in corners, smooth shading, shine on
   metal and glossy parts, glass, and the parts' surfaces, on a floor that
@@ -120,31 +114,6 @@
   moving part turns about its own middle or joint (a part of many pieces,
   like four wheels, moves piece by piece). Kits whose tail is part of the
   body (dog, cat) can't wag it yet.
-- **Sitting:** the dog and the person figure have a `sit` knob. "A sitting
-  dog", "make the dog sit", "sit down" and "stand up" work by words; "make
-  it wave" / "stop waving" for the teddy and figure.
-- **Things on things, many levels:** "a lamp on a crate on a table", "a
-  table with a crate on it and a lamp on top", "a stack of three crates".
-  Each thing stands centred on the one below, resting on the surface under
-  it (a teddy on a chair sits on the seat), and keeps its own colour; the
-  stack is one recipe and changes by words like anything else.
-- **From a picture:** `picture::from_picture` makes a thing inspired by the
-  owner's own photo or sketch. A model that can see (the caller's, such as
-  a local one) says in words what the thing is, and those words are made as
-  usual. The title says "inspired by your picture". The library sends the
-  picture nowhere itself. With a local qwen3.5:27b, lit pictures of six
-  kits came back as the same kind of thing 6 times out of 6, in 3–6 s each
-  (`tests/picture_live.rs`).
-- **Examples dataset:** `tests/dataset.rs` writes a synthetic examples set
-  (asks, recipes, Joy Shape, and changes in words), all from the kits and the
-  maker's rules. `docs/DATASET.md` has it, and a plan for a small Joy Shape
-  model (not trained).
-- **Cleaner cuts for printing:** `split` cuts by clipping triangles against
-  flat planes and capping the cut (new `slice` module), with pegs and holes
-  cut into the cap, instead of solid booleans per piece. The cloud kit
-  split for a 220 × 220 × 250 mm bed used to leave 5 of its 51 pieces open
-  and took 73 s; now all 51 are closed, in 11 s. Other kits come out the
-  same, and faster (teddy 7.9 → 2.4 s, dog 14.7 → 6.9 s on a 120 mm bed).
 - **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
   maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
   request, requests from other sites' web pages refused. No new dependencies.
