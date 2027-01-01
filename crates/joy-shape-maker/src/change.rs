@@ -71,14 +71,37 @@ pub fn apply(now: &Recipe, c: &Change) -> Result<(Recipe, String)> {
             next.turn = (next.turn + a).rem_euclid(360.0);
             if (a.abs() - 180.0).abs() < 1e-9 { "Turned {} around".to_string() } else { format!("Turned {{}} {:.0}° {}", a.abs(), if *a > 0.0 { "left" } else { "right" }) }
         }
+        Change::Pose(knob, value) => {
+            let kit = (!now.kit.is_empty()).then(|| kits::all().into_iter().find(|x| x.name == now.kit)).flatten();
+            let Some(k) = kit.as_ref().and_then(|k| k.knobs.iter().find(|x| x.name == *knob)) else {
+                let can: Vec<String> = kits::all().into_iter().filter(|k| k.knobs.iter().any(|x| x.name == *knob)).map(|k| k.name).collect();
+                bail!("{} can't {knob}: that pose is on the {} kit{}. Write it again in Joy Shape for another pose.", if now.title.is_empty() { "It".to_string() } else { format!("The {}", now.title.to_lowercase()) }, can.join(", "), if can.len() == 1 { "" } else { "s" });
+            };
+            next.knobs.retain(|x| x.0 != *knob);
+            next.knobs.push((knob.clone(), value.clamp(k.min, k.max)));
+            match (knob.as_str(), *value > 0.5) {
+                ("sit", true) => "Sat {} down".to_string(),
+                ("sit", false) => "Stood {} up".to_string(),
+                ("wave", true) => "{} waves now".to_string(),
+                ("wave", false) => "{} stopped waving".to_string(),
+                _ => format!("Set {{}}'s {knob} to {value}"),
+            }
+        }
         Change::Pattern(kind, colour) => {
             next.pattern = kind.clone();
             next.pattern_colour = colour.clone();
             if kind.is_empty() { "Took the pattern off {}".to_string() } else { format!("Gave {{}} {}{kind}", if colour.is_empty() { String::new() } else { format!("{colour} ") }) }
         }
         Change::Lie(down) => {
-            next.lying = *down;
-            if *down { "Laid {} down".to_string() } else { "Stood {} back up".to_string() }
+            // "Stand up" for a sitting dog or person stands it up; for a thing lying down, it stands back up.
+            if !*down && !now.lying && now.knobs.iter().any(|k| k.0 == "sit" && k.1 > 0.0) {
+                next.knobs.retain(|k| k.0 != "sit");
+                next.knobs.push(("sit".into(), 0.0));
+                "Stood {} up".to_string()
+            } else {
+                next.lying = *down;
+                if *down { "Laid {} down".to_string() } else { "Stood {} back up".to_string() }
+            }
         }
         Change::Paint(part, colour) => {
             let part = if part.is_empty() || part == "*" {

@@ -20,8 +20,10 @@ pub mod change;
 pub mod design;
 pub mod mcp;
 pub mod pattern;
+pub mod picture;
 pub mod print;
 pub mod recipe;
+pub mod stack;
 pub mod words;
 pub mod zip;
 
@@ -60,6 +62,12 @@ pub fn size_mm(m: &Model, stretch: &[f64; 3]) -> [f64; 3] {
 /// A recipe from plain words when they fit a kit, with its knobs, colour,
 /// pattern, pose and size read from the words. `None` when no kit fits.
 pub fn from_words(words: &str) -> Option<Recipe> {
+    // Things on things: "a lamp on a crate on a table", "a stack of three crates".
+    if let Some(levels) = stack::stack_of(words) {
+        if let Ok(r) = stack::stack_recipe(words, &levels) {
+            return Some(r);
+        }
+    }
     let ask = kit_ask(words)?;
     let mut r = recipe::kit_recipe(words, &ask, "kit");
     r.title = name_of(words);

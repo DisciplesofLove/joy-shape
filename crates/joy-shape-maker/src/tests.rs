@@ -421,3 +421,86 @@ fn parts_keep_moving_in_the_file() {
     }
     assert!(change(&from_words("a table").unwrap(), "make the wheels spin", None).is_err(), "no wheels on a table");
 }
+
+#[test]
+fn a_dog_sits_and_stands_and_a_person_sits_on_the_floor() {
+    assert_eq!(change_of("make the dog sit"), Some(Change::Pose("sit".into(), 1.0)));
+    assert_eq!(change_of("sit down"), Some(Change::Pose("sit".into(), 1.0)));
+    assert_eq!(change_of("make it wave"), Some(Change::Pose("wave".into(), 1.0)));
+    assert_eq!(change_of("sit it up"), Some(Change::Lie(false)), "sitting up from lying is not a pose");
+    assert_ne!(change_of("make the flag wave"), Some(Change::Pose("wave".into(), 1.0)), "a flag keeps waving instead");
+    let size = |r: &Recipe| crate::size_mm(&finish(r, true).unwrap(), &[1.0; 3]);
+    // Said at the start.
+    let sitting = from_words("a sitting dog").unwrap();
+    assert!(sitting.knobs.iter().any(|k| k.0 == "sit" && k.1 == 1.0), "{:?}", sitting.knobs);
+    // Changed by words.
+    let dog = from_words("a dog").unwrap();
+    let (sat, did) = change(&dog, "make the dog sit", None).unwrap();
+    assert!(did.contains("Sat"), "{did}");
+    let (a, b) = (size(&dog), size(&sat));
+    assert!(b[0] < a[0], "a sitting dog is shorter nose to tail: {a:?} {b:?}");
+    let m = finish(&sat, true).unwrap();
+    assert!(m.parts.iter().all(|p| p.check.watertight));
+    // It still touches the floor and nothing floats off.
+    let low = m.parts.iter().map(|p| p.check.min[2]).fold(f64::MAX, f64::min);
+    assert!(low.abs() < 30.0, "lowest point {low}");
+    assert!(look("a sitting dog", &m).iter().all(|w| !w.contains("float")), "{:?}", look("a sitting dog", &m));
+    let (up, _) = change(&sat, "stand up", None).unwrap();
+    assert_eq!(size(&up), a);
+    // A person sits on the floor, legs out in front.
+    let (person, _) = change(&from_words("a person").unwrap(), "sit down", None).unwrap();
+    let pm = finish(&person, true).unwrap();
+    assert!(pm.parts.iter().all(|p| p.check.watertight));
+    let s = crate::size_mm(&pm, &[1.0; 3]);
+    assert!(s[2] < 1200.0 && s[1] > 700.0, "sitting person {s:?}");
+    // A table has no poses: said so, with the kits that do.
+    let err = change(&from_words("a table").unwrap(), "sit down", None).unwrap_err();
+    assert!(err.contains("dog"), "{err}");
+}
+
+#[test]
+fn things_stack_more_than_one_level_on_the_floor() {
+    let levels = |w: &str| crate::stack::stack_of(w).map(|v| v.into_iter().map(|a| a.kit).collect::<Vec<_>>());
+    assert_eq!(levels("a lamp on a crate on a table"), Some(vec!["table".to_string(), "crate".into(), "lamp".into()]));
+    assert_eq!(levels("a table with a crate on it and a lamp on top"), Some(vec!["table".to_string(), "crate".into(), "lamp".into()]));
+    assert_eq!(levels("a stack of three crates"), Some(vec!["crate".to_string(); 3]));
+    assert_eq!(levels("a teddy bear on a chair"), Some(vec!["chair".to_string(), "teddy".into()]));
+    assert_eq!(levels("a lamp"), None);
+    assert_eq!(levels("a cat on the moon"), None, "nothing to stand on");
+    let r = from_words("a lamp on a crate on a table").unwrap();
+    let m = finish(&r, true).unwrap();
+    assert!(m.parts.iter().all(|p| p.check.watertight));
+    // Bottom on the floor, each level standing on the one below (no gaps, no sinking in).
+    let span = |pre: &str| {
+        let ps: Vec<_> = m.parts.iter().filter(|p| p.name.starts_with(pre)).collect();
+        (ps.iter().map(|p| p.check.min[2]).fold(f64::MAX, f64::min), ps.iter().map(|p| p.check.max[2]).fold(f64::MIN, f64::max))
+    };
+    let (t, c, l) = (span("s0_"), span("s1_"), span("s2_"));
+    assert!(t.0.abs() < 1e-3, "table on the floor: {t:?}");
+    assert!((c.0 - t.1).abs() < 1e-3 && (l.0 - c.1).abs() < 1e-3, "{t:?} {c:?} {l:?}");
+    assert!(r.title.to_lowercase().contains("lamp on"), "{}", r.title);
+    let (stacked, _) = change(&r, "make it taller", None).unwrap();
+    assert!(finish(&stacked, true).is_ok(), "a stack changes like anything else");
+    let three = finish(&from_words("a stack of three crates").unwrap(), true).unwrap();
+    assert_eq!(three.parts.iter().filter(|p| p.name.starts_with("s2_")).count() > 0, true);
+}
+
+#[test]
+fn a_picture_becomes_a_thing_inspired_by_it() {
+    let png = joy_shape::preview::png(&finish(&from_words("a red chair").unwrap(), true).unwrap(), 128, Some(joy_shape::preview::View::Corner));
+    let mut seen = vec![];
+    let mut see = |turns: Vec<serde_json::Value>| -> anyhow::Result<String> {
+        seen.push(turns[0]["images"][0].as_str().unwrap().len());
+        Ok("<think>it is a chair</think>\n\"A red wooden chair with four legs.\"".to_string())
+    };
+    let made = crate::picture::from_picture(&png, "", &mut see, None, 1).unwrap();
+    assert_eq!(made.recipe.kit, "chair");
+    assert!(made.recipe.title.ends_with("inspired by your picture"), "{}", made.recipe.title);
+    assert!(made.how.contains("the model saw \"A red wooden chair with four legs\""), "{}", made.how);
+    assert!(seen[0] > 100, "the picture went to the model");
+    let mut blind = |_: Vec<serde_json::Value>| -> anyhow::Result<String> { Ok("NONE".into()) };
+    assert!(crate::picture::from_picture(&png, "", &mut blind, None, 1).is_err());
+    let mut any = |_: Vec<serde_json::Value>| -> anyhow::Result<String> { Ok("a chair".into()) };
+    assert!(crate::picture::from_picture(b"not a picture", "", &mut any, None, 1).is_err());
+    assert_eq!(crate::picture::tidy("Sure! Here it is: a blue teapot with a round lid."), Some("a blue teapot with a round lid".into()));
+}

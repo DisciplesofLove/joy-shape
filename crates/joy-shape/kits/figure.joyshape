@@ -1,23 +1,25 @@
 // kit: figure
-// about: a simple standing person figure, like an artist's mannequin: head, body, arms and legs, no face
+// about: a simple person figure, standing or sitting on the floor (the sit knob), like an artist's mannequin: head, body, arms and legs, no face
 // words: person figure mannequin human man woman people
 units mm
 let tall = 1750       // knob 100..2400 how tall
 let wave = 0         // knob 0..1 how high the right hand waves
+let sit = 0          // knob 0..1 sitting on the floor, legs out in front
+let d = 740*sit      // how far the body comes down when sitting
 let k = tall/1750
 material body color #d7b79a rough 0.8
 
 part figure in body
-  ellipsoid 200 200 250 move 0 0 1610
-  add capsule radius 55 from (0, 0, 1480) to (0, 0, 1420) blend 40
-  add ellipsoid 380 220 560 move 0 0 1150 blend 80
-  add ellipsoid 330 210 300 move 0 0 900 blend 120
-  add tube radius 50 to 38 path (195, 0, 1340) ((240 + wave*90), -10, (1100 + wave*420)) ((255 + wave*100), -30, (860 + wave*900)) blend 40
-  add tube radius 50 to 38 path (-195, 0, 1340) (-240, -10, 1100) (-255, -30, 860) blend 40
-  add sphere radius 45 move (258 + wave*100) -32 (820 + wave*900) blend 15
-  add sphere radius 45 move -258 -32 820 blend 15
-  add tube radius 78 to 50 path (95, 0, 860) (105, 0, 480) (100, 0, 70) blend 60
-  add tube radius 78 to 50 path (-95, 0, 860) (-105, 0, 480) (-100, 0, 70) blend 60
-  add ellipsoid 110 250 70 move 100 -60 35 blend 30
-  add ellipsoid 110 250 70 move -100 -60 35 blend 30
+  ellipsoid 200 200 250 move 0 0 (1610 - d)
+  add capsule radius 55 from (0, 0, (1480 - d)) to (0, 0, (1420 - d)) blend 40
+  add ellipsoid 380 220 560 move 0 0 (1150 - d) blend 80
+  add ellipsoid 330 210 300 move 0 0 (900 - d) blend 120
+  add tube radius 50 to 38 path (195, 0, (1340 - d)) ((240 + wave*90), -10, (1100 + wave*420 - d)) ((255 + wave*100), -30, (860 + wave*900 - d*(1 - wave*0.2))) blend 40
+  add tube radius 50 to 38 path (-195, 0, (1340 - d)) (-240, -10, (1100 - d)) (-255, -30, (860 - d*0.9)) blend 40
+  add sphere radius 45 move (258 + wave*100) -32 (820 + wave*900 - d*(1 - wave*0.2)) blend 15
+  add sphere radius 45 move -258 -32 (820 - d*0.9) blend 15
+  add tube radius 78 to 50 path (95, 0, (860 - d)) (105, (-380*sit), (480 - 390*sit)) (100, (-760*sit), (70 + 10*sit)) blend 60
+  add tube radius 78 to 50 path (-95, 0, (860 - d)) (-105, (-380*sit), (480 - 390*sit)) (-100, (-760*sit), (70 + 10*sit)) blend 60
+  add ellipsoid 110 (250 - 180*sit) (70 + 100*sit) move 100 (-60 - 760*sit) (35 + 100*sit) blend 30
+  add ellipsoid 110 (250 - 180*sit) (70 + 100*sit) move -100 (-60 - 760*sit) (35 + 100*sit) blend 30
   scale k
