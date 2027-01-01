@@ -15,7 +15,10 @@ part cat in fur
   add cone radius 20 top 2 height 45 move -30 -5 285 blend 6
   add capsule radius 16 from (28, -50, 150) to (30, -62, 12) blend 14
   add capsule radius 16 from (-28, -50, 150) to (-30, -62, 12) blend 14
-  add tube radius 14 to 9 path (40, 60, 20) (100, 20, 15) (110, -50, 18) (70, -90, 22) blend 10
+  scale k
+
+part tail in fur
+  tube radius 14 to 9 path (20, 50, 40) (40, 60, 20) (100, 20, 15) (110, -50, 18) (70, -90, 22)
   scale k
 
 part eyes in eyes

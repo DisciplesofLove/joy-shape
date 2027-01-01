@@ -89,6 +89,7 @@ fn pictures_of_stacks_and_poses() {
     std::fs::create_dir_all(&dir).unwrap();
     for (name, words, angle) in [
         ("stack-lamp-crate-table", "a lamp on a crate on a table", "corner"),
+        ("stack-lamp-in-crate", "a lamp in a crate on a table", "corner"),
         ("stack-three-crates", "a stack of three red crates", "corner"),
         ("teddy-on-chair", "a teddy bear on a chair", "corner"),
         ("dog-sitting", "a sitting dog", "front"),

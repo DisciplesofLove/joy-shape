@@ -1,5 +1,5 @@
 // kit: dog
-// about: a dog, standing or sitting (the sit knob): a long body, four legs, a head with a snout and floppy ears, and a tail
+// about: a dog, standing or sitting (the sit knob): a long body, four legs, a head with a snout and floppy ears, and a tail (its own part, so it can wag)
 // words: dog puppy pup hound doggy
 units mm
 let long = 600        // knob 150..1500 how long, nose to tail
@@ -20,7 +20,10 @@ part body in coat
   add capsule radius 42 from ((150 - 60*sit), 0, (320 + 10*sit)) to ((200 - 50*sit), 0, (400 + 70*sit)) blend 25
   add sphere radius 66 move (215 - 50*sit) 0 (430 + 70*sit) blend 25
   add tube radius 34 to 26 path ((250 - 50*sit), 0, (425 + 70*sit)) ((310 - 50*sit), 0, (410 + 70*sit)) blend 15
-  add tube radius 16 to 9 path ((-160 + 20*sit), 0, (320 - 210*sit)) (-220, 0, (380 - 330*sit)) ((-250 - 30*sit), 0, (450 - 420*sit)) blend 10
+  scale k
+
+part tail in coat
+  tube radius 16 to 9 path ((-135 + 15*sit), 0, (315 - 200*sit)) ((-160 + 20*sit), 0, (320 - 210*sit)) (-220, 0, (380 - 330*sit)) ((-250 - 30*sit), 0, (450 - 420*sit))
   scale k
 
 part ears in dark
