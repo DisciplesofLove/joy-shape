@@ -102,6 +102,12 @@
   curves cut a little differently. Every capital and digit is tested in
   both fonts at every curve setting.
 - 49 unit tests.
+- **Parts that keep moving:** "make the wheels spin", "make the fan turn",
+  "make the wings flap", "make the tail wag", "make it bob"; "stop the
+  wheels" stops them. The .glb file carries a looping animation: each
+  moving part turns about its own middle or joint (a part of many pieces,
+  like four wheels, moves piece by piece). Kits whose tail is part of the
+  body (dog, cat) can't wag it yet.
 
 ## 0.1.0 (2026-12-26)
 
