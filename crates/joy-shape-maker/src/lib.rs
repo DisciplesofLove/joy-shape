@@ -378,6 +378,7 @@ pub fn moving(r: &Recipe, m: &Model) -> (Model, Vec<joy_shape::export::Anim>) {
         }
     }
     (out, anims)
+}
 
 /// The words as a cache key: lower case, spelled right, without filler,
 /// so "Make me a red owl" and "a red owl please" are the same ask.
