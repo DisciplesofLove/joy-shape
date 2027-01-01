@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Lit pictures:** `render` draws a finished picture on the CPU: a sun and an
+  open sky, soft shadows, less light in corners, smooth shading, shine on
+  metal and glossy parts, glass, and the parts' surfaces, on a floor that
+  fades into a backdrop. Any camera angle, up to 1600 px, about 3 s for
+  800 px on 8 cores; the same picture each time. `joy-shape --render OUT.png
+  --angle corner`, and the maker's `look` tool with `style: "lit"`.
 - **The maker on its own, for any agent:** a new crate, `joy-shape-maker`,
   holds the maker that was inside Joy Create: plain words fill a kit (sizes,
   counts, colours, patterns, poses), recipes change by words ("taller",
