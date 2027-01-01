@@ -298,3 +298,46 @@ fn a_colour_3mf_has_a_colour_per_part() {
     assert_eq!(body.matches("<base ").count(), m.parts.len());
     assert_eq!(body.matches("<object ").count(), m.parts.len());
 }
+
+#[test]
+fn parts_keep_moving_in_the_file() {
+    assert_eq!(moving_of("make the wheels spin"), Some(Change::Moving("wheels".into(), "spin".into(), String::new())));
+    assert_eq!(moving_of("make the tail wag"), Some(Change::Moving("tail".into(), "wag".into(), String::new())));
+    assert_eq!(moving_of("make the fan turn"), Some(Change::Moving("fan".into(), "spin".into(), String::new())));
+    assert_eq!(moving_of("make the wings flap"), Some(Change::Moving("wings".into(), "wave".into(), String::new())));
+    assert_eq!(moving_of("stop the wheels"), Some(Change::Moving("wheels".into(), "still".into(), String::new())));
+    assert!(!matches!(change_of("turn the lamp around"), Some(Change::Moving(..))), "a whole turn is not a spinning part");
+    assert_eq!(change_of("make the lid open"), Some(Change::Moving("lid".into(), "hinge".into(), String::new())));
+    let glb_doc = |glb: &[u8]| -> serde_json::Value {
+        let n = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        serde_json::from_slice(&glb[20..20 + n]).unwrap()
+    };
+    // A car's four wheels are one part: each spins about its own axle.
+    let r = from_words("a red car").unwrap();
+    let (spun, did) = change(&r, "make the wheels spin", None).unwrap();
+    assert!(did.contains("spinning"), "{did}");
+    let m = finish(&spun, true).unwrap();
+    assert_eq!(crate::size_mm(&m, &[1.0; 3]), crate::size_mm(&finish(&r, true).unwrap(), &[1.0; 3]), "the still shape is as it was");
+    let (mm, anims) = moving(&spun, &m);
+    assert_eq!(anims.len(), 4, "{anims:?}");
+    assert!(mm.parts.iter().filter(|p| p.name.starts_with("wheels ")).all(|p| p.check.watertight));
+    let pivots: Vec<_> = anims.iter().map(|a| a.pivot).collect();
+    assert!(pivots.windows(2).all(|w| w[0] != w[1]), "each wheel about its own middle");
+    let doc = glb_doc(&joy_shape::export::glb_animated(&mm, &[], &joy_shape::Pictures::new(), &anims));
+    let chans = doc["animations"][0]["channels"].as_array().unwrap();
+    assert_eq!(chans.len(), 4);
+    assert_eq!(chans[0]["target"]["path"], "rotation");
+    let (still, _) = change(&spun, "stop the wheels", None).unwrap();
+    assert!(moving(&still, &finish(&still, true).unwrap()).1.is_empty());
+    // A plane's propeller, a clock's hands, a bird's wings.
+    for (w, said, n) in [("a plane", "make the prop spin", 1), ("a clock", "make the hands turn", 0), ("a bird", "make the wings flap", 2)] {
+        let r = from_words(w).unwrap();
+        let (next, did) = change(&r, said, None).unwrap_or_else(|e| panic!("{w}: {e}"));
+        let (_, a) = moving(&next, &finish(&next, true).unwrap());
+        assert!(!a.is_empty(), "{w}: {did}");
+        if n > 0 {
+            assert_eq!(a.len(), n, "{w}: {a:?}");
+        }
+    }
+    assert!(change(&from_words("a table").unwrap(), "make the wheels spin", None).is_err(), "no wheels on a table");
+}

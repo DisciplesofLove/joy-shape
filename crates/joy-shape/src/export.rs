@@ -12,13 +12,44 @@ use serde_json::json;
 /// Hard parts are flat-shaded (each triangle carries its own normal); soft
 /// parts share normals across gentle bends, so they look smooth.
 pub fn glb(model: &Model, only: &[String]) -> Vec<u8> {
-    glb_moved(model, only, [0.0; 3], &crate::Pictures::new())
+    glb_moved(model, only, [0.0; 3], &crate::Pictures::new(), &[])
 }
 
 /// [`glb`] with the owner's pictures the shape names ([`Model::picture_files`]),
 /// so picture surfaces carry their image. Patterns need none.
 pub fn glb_with(model: &Model, only: &[String], pictures: &crate::Pictures) -> Vec<u8> {
-    glb_moved(model, only, [0.0; 3], pictures)
+    glb_moved(model, only, [0.0; 3], pictures, &[])
+}
+
+/// A part that keeps moving, for [`glb_animated`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Anim {
+    /// The part's name.
+    pub part: String,
+    /// The point it turns about, in file units (z up).
+    pub pivot: crate::geom::V3,
+    /// The line it turns about (z up); need not be unit length.
+    pub axis: crate::geom::V3,
+    pub how: Keep,
+}
+
+/// How a part keeps moving.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Keep {
+    /// All the way round, once every this many seconds (a wheel, a fan).
+    Spin { secs: f64 },
+    /// To and fro this many degrees each way, there and back in `secs` (a tail wagging, an arm waving).
+    Swing { deg: f64, secs: f64 },
+    /// Up and down this far (file units), there and back in `secs` (a float, a buoy).
+    Bob { by: f64, secs: f64 },
+}
+
+/// [`glb_with`] with parts that keep moving: each moving part is its own
+/// node placed at its pivot, and the file carries one looping animation
+/// ("moving") that viewers play (glTF 2.0 animations: rotation and
+/// translation channels, linear).
+pub fn glb_animated(model: &Model, only: &[String], pictures: &crate::Pictures, anims: &[Anim]) -> Vec<u8> {
+    glb_moved(model, only, [0.0; 3], pictures, anims)
 }
 
 /// sRGB colour (as written in a shape) to the linear numbers glTF stores.
@@ -32,7 +63,9 @@ fn linear(c: f32) -> f32 {
 }
 
 /// [`glb`] with every point moved by `by` (file units, z up) first.
-fn glb_moved(model: &Model, only: &[String], by: crate::geom::V3, pictures: &crate::Pictures) -> Vec<u8> {
+fn glb_moved(model: &Model, only: &[String], by: crate::geom::V3, pictures: &crate::Pictures, anims: &[Anim]) -> Vec<u8> {
+    let up = |v: crate::geom::V3, to_m: f64| [(v[0] * to_m) as f32, (v[2] * to_m) as f32, (-v[1] * to_m) as f32];
+    let mut moving: Vec<(usize, &Anim)> = vec![];
     let to_m = model.unit.mm() / 1000.0;
     let lin = linear;
     let mut bin: Vec<u8> = vec![];
@@ -50,8 +83,11 @@ fn glb_moved(model: &Model, only: &[String], by: crate::geom::V3, pictures: &cra
             // glTF's v runs down the picture.
             tex = uvs.iter().flat_map(|c| c.iter().flat_map(|q| [q[0] as f32, 1.0 - q[1] as f32])).collect();
         }
+        // A moving part is drawn about its pivot, and its node stands there.
+        let anim = anims.iter().find(|a| a.part == p.name);
+        let shift = anim.map(|a| crate::geom::sub(by, a.pivot)).unwrap_or(by);
         for (t, cn) in p.mesh.tri.iter().zip(&corners) {
-            let [a, b, c] = t.map(|i| crate::geom::add(p.mesh.pos[i as usize], by));
+            let [a, b, c] = t.map(|i| crate::geom::add(p.mesh.pos[i as usize], shift));
             for (v, n) in [a, b, c].into_iter().zip(cn) {
                 // glTF is y-up; Joy Shape is z-up.
                 let q = [(v[0] * to_m) as f32, (v[2] * to_m) as f32, (-v[1] * to_m) as f32];
@@ -118,7 +154,58 @@ fn glb_moved(model: &Model, only: &[String], by: crate::geom::V3, pictures: &cra
         materials.push(mat);
         let i = meshes.len();
         meshes.push(json!({ "name": p.name, "primitives": [{ "attributes": attributes, "material": i }] }));
-        nodes.push(json!({ "name": p.name, "mesh": i }));
+        match anim {
+            Some(a) => {
+                nodes.push(json!({ "name": p.name, "mesh": i, "translation": up(crate::geom::add(a.pivot, by), to_m) }));
+                moving.push((nodes.len() - 1, a));
+            }
+            None => nodes.push(json!({ "name": p.name, "mesh": i })),
+        }
+    }
+    // One looping animation for every moving part.
+    let mut channels = vec![];
+    let mut samplers = vec![];
+    for (node, a) in &moving {
+        let mut put = |floats: Vec<f32>, bin: &mut Vec<u8>| -> usize {
+            while bin.len() % 4 != 0 {
+                bin.push(0);
+            }
+            let bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_le_bytes()).collect();
+            views.push(json!({ "buffer": 0, "byteOffset": bin.len(), "byteLength": bytes.len() }));
+            bin.extend(bytes);
+            views.len() - 1
+        };
+        let steps = 16usize;
+        let (secs, path) = match a.how {
+            Keep::Spin { secs } | Keep::Swing { secs, .. } => (secs.max(0.1), "rotation"),
+            Keep::Bob { secs, .. } => (secs.max(0.1), "translation"),
+        };
+        let times: Vec<f32> = (0..=steps).map(|i| (secs * i as f64 / steps as f64) as f32).collect();
+        let ax = up(norm(a.axis), 1.0);
+        let turn = |deg: f64| -> [f32; 4] {
+            let (s, c) = (deg.to_radians() / 2.0).sin_cos();
+            [ax[0] * s as f32, ax[1] * s as f32, ax[2] * s as f32, c as f32]
+        };
+        let values: Vec<f32> = (0..=steps)
+            .flat_map(|i| {
+                let f = i as f64 / steps as f64;
+                match a.how {
+                    Keep::Spin { .. } => turn(360.0 * f).to_vec(),
+                    Keep::Swing { deg, .. } => turn(deg * (f * std::f64::consts::TAU).sin()).to_vec(),
+                    Keep::Bob { by: b, .. } => {
+                        let at = crate::geom::add(crate::geom::add(a.pivot, by), [0.0, 0.0, b * (f * std::f64::consts::TAU).sin()]);
+                        up(at, to_m).to_vec()
+                    }
+                }
+            })
+            .collect();
+        let tv = put(times.clone(), &mut bin);
+        accessors.push(json!({ "bufferView": tv, "componentType": 5126, "count": times.len(), "type": "SCALAR", "min": [0.0], "max": [secs as f32] }));
+        let input = accessors.len() - 1;
+        let vv = put(values, &mut bin);
+        accessors.push(json!({ "bufferView": vv, "componentType": 5126, "count": times.len(), "type": if path == "rotation" { "VEC4" } else { "VEC3" } }));
+        samplers.push(json!({ "input": input, "output": accessors.len() - 1, "interpolation": "LINEAR" }));
+        channels.push(json!({ "sampler": samplers.len() - 1, "target": { "node": node, "path": path } }));
     }
     let root = nodes.len();
     nodes.push(json!({ "name": "joy-shape", "children": (0..root).collect::<Vec<_>>() }));
@@ -136,6 +223,9 @@ fn glb_moved(model: &Model, only: &[String], by: crate::geom::V3, pictures: &cra
         "bufferViews": views,
         "buffers": [{ "byteLength": bin.len() }],
     });
+    if !channels.is_empty() {
+        doc["animations"] = json!([{ "name": "moving", "channels": channels, "samplers": samplers }]);
+    }
     if !images.is_empty() {
         doc["images"] = json!(images);
         doc["textures"] = json!(textures);
@@ -190,7 +280,7 @@ pub fn joy3d_with(model: &Model, only: &[String], name: &str, file: &str, pictur
         }
     }
     let by = [-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, -lo[2]];
-    let glb = glb_moved(model, only, by, pictures);
+    let glb = glb_moved(model, only, by, pictures, &[]);
     let to_m = model.unit.mm() / 1000.0;
     let size = [(hi[0] - lo[0]) * to_m, (hi[2] - lo[2]) * to_m, (hi[1] - lo[1]) * to_m];
     let triangles: usize = parts.iter().map(|p| p.mesh.tri.len()).sum();

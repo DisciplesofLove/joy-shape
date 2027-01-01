@@ -728,6 +728,22 @@ pub fn asks_a_change(text: &str) -> bool {
     ["give it ", "add a ", "add an ", "add some ", "make it look ", "make it more ", "make it less ", "change it ", "change the ", "put a ", "put some ", "take off ", "remove the ", "make the ", "replace the "].iter().any(|s| low.starts_with(s))
 }
 
+/// Ways a part keeps moving, by the word for it.
+pub fn keep_word(w: &str) -> Option<&'static str> {
+    Some(match w {
+        "spin" | "spins" | "spinning" | "turn" | "turns" | "turning" | "rotate" | "rotates" | "rotating" | "whirl" | "whirls" | "roll" | "rolls" | "rolling" => "spin",
+        "wag" | "wags" | "wagging" | "swish" | "swishes" | "swishing" | "sway" | "sways" | "swaying" => "wag",
+        "wave" | "waves" | "waving" | "flutter" | "flutters" | "fluttering" | "flap" | "flaps" | "flapping" | "beat" | "beating" => "wave",
+        "bob" | "bobs" | "bobbing" | "bounce" | "bounces" | "bouncing" | "float" | "floats" | "floating" => "bob",
+        _ => return None,
+    })
+}
+
+/// True for a moving part that keeps moving (spin, wag, wave, bob) rather than opening.
+pub fn keeps_moving(kind: &str) -> bool {
+    matches!(kind, "spin" | "wag" | "wave" | "bob")
+}
+
 pub fn moving_of(text: &str) -> Option<Change> {
     let t = tokens(text);
     let w: Vec<&str> = t.iter().map(String::as_str).filter(|w| !matches!(*w, "please" | "can" | "you" | "make" | "let" | "the" | "a" | "its" | "it's" | "so" | "that" | "to" | "and")).collect();
@@ -749,6 +765,15 @@ pub fn moving_of(text: &str) -> Option<Change> {
     // A part that moves: "the lid", "its door"; never a sign's words ("a sign that says Open Late").
     if !t.iter().any(|x| x == "the" || x == "its") || t.iter().any(|x| matches!(x.as_str(), "says" | "say" | "saying" | "reads" | "written")) {
         return None;
+    }
+    // Parts that keep moving: "make the wheels spin", "make the tail wag", "stop the fan".
+    // The part comes first ("the fan turn"): "turn the lamp around" turns the whole thing instead.
+    let keep = w.iter().skip(1).find_map(|x| keep_word(x));
+    let stop = w.first() == Some(&"stop") || w.iter().any(|x| matches!(*x, "still" | "stops"));
+    if keep.is_some() || (stop && w.len() <= 4) {
+        let part = w.iter().find(|x| keep_word(x).is_none() && !matches!(**x, "stop" | "stops" | "still" | "keep" | "all" | "time" | "round" | "around" | "slowly" | "fast" | "quickly" | "it" | "this" | "be" | "go" | "goes" | "and" | "forth" | "from" | "side" | "up" | "down" | "moving" | "move" | "moves")).map(|s| s.to_string())?;
+        let kind = if stop { "still" } else { keep.unwrap_or("still") };
+        return Some(Change::Moving(part, kind.to_string(), String::new()));
     }
     let kind = if w.iter().any(|x| matches!(*x, "slide" | "slides" | "sliding" | "pull" | "pulls")) {
         "slide"

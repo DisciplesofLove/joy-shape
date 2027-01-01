@@ -132,6 +132,36 @@ pub fn apply(now: &Recipe, c: &Change) -> Result<(Recipe, String)> {
             next.extra.push((String::new(), format!("subtract cylinder radius {r:.2} height {h:.2} move {:.2} {:.2} {:.2}", c[0], c[1], c[2])));
             "Cut a hole in the middle of {}".to_string()
         }
+        Change::Moving(part, kind, _) if crate::words::keeps_moving(kind) || kind == "still" => {
+            let ps = parts()?;
+            // Every part the word names: "the wheels" are all four.
+            let w = part.trim().to_lowercase();
+            let w1 = w.trim_end_matches('s').to_string();
+            let mut hit: Vec<String> = ps.iter().filter(|p| {
+                let p = p.to_lowercase();
+                p == w || p.trim_end_matches('s') == w1 || p.starts_with(&w1) || p.split(['_', '-', ' ']).any(|bit| bit.trim_end_matches('s') == w1)
+            }).cloned().collect();
+            if hit.is_empty() {
+                hit.extend(part_named(&ps, part));
+            }
+            if hit.is_empty() {
+                bail!("It has no part called {part}. Its parts are {}.", ps.join(", "));
+            }
+            next.moves.retain(|m| !hit.contains(&m.part));
+            if kind != "still" {
+                for h in &hit {
+                    next.moves.push(Move { part: h.clone(), kind: kind.clone(), side: String::new(), open: true });
+                }
+            }
+            let names = if hit.len() == 1 { format!("the {}", hit[0]) } else { format!("the {} ({} parts)", part.trim(), hit.len()) };
+            match kind.as_str() {
+                "still" => format!("Stopped {names} of {{}}"),
+                "spin" => format!("Now {names} of {{}} keep spinning"),
+                "wag" => format!("Now {names} of {{}} keep wagging"),
+                "wave" => format!("Now {names} of {{}} keep waving"),
+                _ => format!("Now {names} of {{}} keep bobbing"),
+            }
+        }
         Change::Moving(part, kind, side) => {
             let ps = parts()?;
             let part = part_named(&ps, part).ok_or_else(|| anyhow!("It has no part called {part}. Its parts are {}.", ps.join(", ")))?;

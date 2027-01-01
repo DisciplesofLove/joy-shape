@@ -229,5 +229,121 @@ pub fn make(words: &str, designer: Option<Designer>, tries: usize) -> anyhow::Re
     Ok(Made { how: format!("written by the designer in {} answer{}", w.tries, if w.tries == 1 { "" } else { "s" }), recipe: w.recipe, model: m, looks: w.looks })
 }
 
+/// The pieces of a part that don't touch (a car's four wheels in one part).
+fn pieces(mesh: &joy_shape::mesh::TriMesh) -> Vec<joy_shape::mesh::TriMesh> {
+    let n = mesh.pos.len();
+    let mut up: Vec<usize> = (0..n).collect();
+    fn root(up: &mut [usize], mut i: usize) -> usize {
+        while up[i] != i {
+            up[i] = up[up[i]];
+            i = up[i];
+        }
+        i
+    }
+    for t in &mesh.tri {
+        let (a, b, c) = (root(&mut up, t[0] as usize), root(&mut up, t[1] as usize), root(&mut up, t[2] as usize));
+        up[b] = a;
+        let c2 = root(&mut up, c);
+        up[c2] = a;
+    }
+    let mut groups: Vec<(usize, Vec<[u32; 3]>)> = vec![];
+    for t in &mesh.tri {
+        let r = root(&mut up, t[0] as usize);
+        match groups.iter_mut().find(|g| g.0 == r) {
+            Some(g) => g.1.push(*t),
+            None => groups.push((r, vec![*t])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(_, tris)| {
+            let mut map = std::collections::HashMap::new();
+            let mut pos = vec![];
+            let tri = tris
+                .iter()
+                .map(|t| {
+                    t.map(|i| {
+                        *map.entry(i).or_insert_with(|| {
+                            pos.push(mesh.pos[i as usize]);
+                            (pos.len() - 1) as u32
+                        })
+                    })
+                })
+                .collect();
+            joy_shape::mesh::TriMesh { pos, tri }
+        })
+        .collect()
+}
+
+/// The model with its parts that keep moving ready to move, and how they
+/// move: a part made of separate pieces (four wheels, two wings) becomes a
+/// part per piece so each turns about its own middle. A wheel or fan spins
+/// about its thin side; a tail wags and an arm or wing waves about the end
+/// that joins the body (wings on both sides rise together); a float bobs.
+/// For [`joy_shape::export::glb_animated`]; empty when nothing keeps moving.
+pub fn moving(r: &Recipe, m: &Model) -> (Model, Vec<joy_shape::export::Anim>) {
+    use joy_shape::export::{Anim, Keep};
+    let keeps = |name: &str| r.moves.iter().find(|mv| mv.part == name && words::keeps_moving(&mv.kind)).map(|mv| mv.kind.clone());
+    if !m.parts.iter().any(|p| keeps(&p.name).is_some()) {
+        return (m.clone(), vec![]);
+    }
+    let bbox = |pos: &[[f64; 3]]| {
+        let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+        for v in pos {
+            for a in 0..3 {
+                lo[a] = lo[a].min(v[a]);
+                hi[a] = hi[a].max(v[a]);
+            }
+        }
+        (lo, hi)
+    };
+    // The body: the biggest part that doesn't move.
+    let body_mid = m.parts.iter().filter(|p| keeps(&p.name).is_none()).max_by(|a, b| a.check.volume.total_cmp(&b.check.volume)).map(|b| {
+        let (lo, hi) = bbox(&b.mesh.pos);
+        [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0]
+    });
+    let mut out = m.clone();
+    out.parts.clear();
+    let mut anims = vec![];
+    for p in &m.parts {
+        let Some(kind) = keeps(&p.name) else {
+            out.parts.push(p.clone());
+            continue;
+        };
+        let bits = pieces(&p.mesh);
+        let many = bits.len() > 1 && bits.len() <= 24;
+        let bits = if many { bits } else { vec![p.mesh.clone()] };
+        for (i, mesh) in bits.into_iter().enumerate() {
+            let mut q = p.clone();
+            if many {
+                q.name = format!("{} {}", p.name, i + 1);
+                q.check = joy_shape::mesh::check(&mesh);
+            }
+            q.mesh = mesh;
+            let (lo, hi) = bbox(&q.mesh.pos);
+            let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
+            let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+            // The joint: the point of the piece nearest the body's middle.
+            let joint = body_mid.map(|c| [c[0].clamp(lo[0], hi[0]), c[1].clamp(lo[1], hi[1]), c[2].clamp(lo[2], hi[2])]).unwrap_or(mid);
+            let side = body_mid.map(|c| if mid[0] < c[0] { -1.0 } else { 1.0 }).unwrap_or(1.0);
+            let (pivot, axis, how) = match kind.as_str() {
+                "spin" => {
+                    let thin = (0..3).min_by(|&a, &b| size[a].total_cmp(&size[b])).unwrap_or(2);
+                    let mut axis = [0.0; 3];
+                    axis[thin] = 1.0;
+                    (mid, axis, Keep::Spin { secs: 1.2 })
+                }
+                "wag" => (joint, [0.0, 0.0, 1.0], Keep::Swing { deg: 25.0, secs: 0.7 }),
+                // About the body's length, mirrored each side, so a pair of wings beats together.
+                "wave" => (joint, [0.0, side, 0.0], Keep::Swing { deg: 35.0, secs: 1.0 }),
+                _ => (mid, [0.0, 0.0, 1.0], Keep::Bob { by: size[2].max(1e-6) * 0.15, secs: 2.0 }),
+            };
+            anims.push(Anim { part: q.name.clone(), pivot, axis, how });
+            out.parts.push(q);
+        }
+    }
+    (out, anims)
+}
+
 #[cfg(test)]
 mod tests;
