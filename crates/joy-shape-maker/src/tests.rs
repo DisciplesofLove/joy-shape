@@ -425,6 +425,16 @@ fn parts_keep_moving_in_the_file() {
         }
     }
     assert!(change(&from_words("a table").unwrap(), "make the wheels spin", None).is_err(), "no wheels on a table");
+    // A dog's and a cat's tails are their own part, so they wag about where they join.
+    for w in ["a dog", "a cat", "a sitting dog"] {
+        let r = from_words(w).unwrap();
+        let (next, did) = change(&r, "make the tail wag", None).unwrap_or_else(|e| panic!("{w}: {e}"));
+        let m = finish(&next, true).unwrap();
+        assert!(m.parts.iter().all(|p| p.check.watertight), "{w}");
+        let (_, a) = moving(&next, &m);
+        assert_eq!(a.len(), 1, "{w}: {did} {a:?}");
+        assert_eq!(a[0].axis, [0.0, 0.0, 1.0], "{w}");
+    }
 }
 
 #[test]
@@ -483,7 +493,17 @@ fn things_stack_more_than_one_level_on_the_floor() {
     let (t, c, l) = (span("s0_"), span("s1_"), span("s2_"));
     assert!(t.0.abs() < 1e-3, "table on the floor: {t:?}");
     assert!((c.0 - t.1).abs() < 1e-3, "the crate on the table top: {t:?} {c:?}");
-    assert!(l.0 > c.0 && l.0 < c.1, "the lamp stands in the open crate, on its floor: {c:?} {l:?}");
+    assert!((l.0 - c.1).abs() < 1.0, "a lamp on an open crate rests on its rim: {c:?} {l:?}");
+    // "In" the crate stands it on the crate's floor.
+    let m = finish(&from_words("a lamp in a crate on a table").unwrap(), true).unwrap();
+    let span = |pre: &str| {
+        let ps: Vec<_> = m.parts.iter().filter(|p| p.name.starts_with(pre)).collect();
+        (ps.iter().map(|p| p.check.min[2]).fold(f64::MAX, f64::min), ps.iter().map(|p| p.check.max[2]).fold(f64::MIN, f64::max))
+    };
+    let (c, l) = (span("s1_"), span("s2_"));
+    assert!(l.0 > c.0 && l.0 < c.0 + 60.0, "a lamp in a crate stands on its floor: {c:?} {l:?}");
+    assert_eq!(stack::insides("a lamp in a crate on a table"), vec![false, false, true]);
+    assert_eq!(stack::insides("a table with a crate on it and a ball in it"), vec![false, false, true]);
     assert!(r.title.to_lowercase().contains("lamp on"), "{}", r.title);
     // A teddy on a chair sits on the seat, not on top of the back.
     let m = finish(&from_words("a teddy bear on a chair").unwrap(), true).unwrap();

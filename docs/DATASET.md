@@ -21,6 +21,11 @@ and nothing is fetched from the web.
 | `changes.jsonl` | change said to an example: `change` ("taller", "make it sit"), `did` (what the maker said), Joy Shape `before` and `after`, and `closed` after |
 | `SIZES.txt` | the counts |
 
+One full run, on 8 threads of a desktop PC, took 105 minutes. It wrote **844
+examples and 8,188 changes in words from the 64 kits**: 19 MB of JSON lines in
+all. 68 asks didn't build and were left out; they are counted, not written.
+Most of the time goes on the soft kits: every change rebuilds the whole thing.
+
 It draws on:
 - each kit's own word with 14 kinds of description (size, colour, material, pattern, lying down);
 - 16 whole asks (stacks, poses, close matches);
