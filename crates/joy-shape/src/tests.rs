@@ -560,3 +560,19 @@ fn a_thing_that_fits_turned_is_not_cut_and_bad_beds_are_refused() {
     assert_eq!(cuts.pieces.len(), 25);
     assert!(cuts.pieces.iter().all(|p| p.pegs == 0 && p.check.watertight));
 }
+
+#[test]
+fn a_soft_cloud_splits_into_closed_pieces() {
+    // Blended spheres cut by a block: the old per-piece boolean left 5 of 51 pieces open here.
+    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/kits/cloud.joyshape")).unwrap();
+    let m = make(&src, true).unwrap();
+    let s = split::split_to_fit(&m, [220.0, 220.0, 250.0], true).unwrap();
+    assert!(s.pieces.len() > 40, "{:?}", s.notes);
+    let open: Vec<&str> = s.pieces.iter().filter(|p| !p.check.watertight).map(|p| p.name.as_str()).collect();
+    assert!(open.is_empty(), "open: {open:?}");
+    assert!(s.pieces.iter().map(|p| p.pegs).sum::<usize>() > 100);
+    // Pegs and holes nearly cancel: the pieces hold the cloud's volume.
+    let total: f64 = s.pieces.iter().map(|p| p.check.volume).sum();
+    let whole = m.parts[0].check.volume;
+    assert!((total - whole).abs() < whole * 0.01, "{total} vs {whole}");
+}
