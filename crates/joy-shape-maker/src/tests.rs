@@ -298,3 +298,71 @@ fn a_colour_3mf_has_a_colour_per_part() {
     assert_eq!(body.matches("<base ").count(), m.parts.len());
     assert_eq!(body.matches("<object ").count(), m.parts.len());
 }
+
+#[test]
+fn something_no_kit_has_gets_the_closest_kit_at_once() {
+    let (r, how) = close("a big brown owl").unwrap();
+    assert_eq!(r.kit, "bird");
+    assert!(how.contains("bird kit") && how.contains("owl"), "{how}");
+    assert!(r.title.to_lowercase().contains("owl"), "{}", r.title);
+    assert!(finish(&r, true).is_ok());
+    let (r, _) = close("a polar bear").unwrap();
+    assert_eq!(r.kit, "teddy");
+    assert!(close("a shelf").is_none(), "a kit fits, so no close match");
+    assert!(close("a quantum flux capacitor").is_none());
+    // make with no designer: the first look, said so.
+    let m = make("a wolf", None, 1).unwrap();
+    assert_eq!(m.recipe.kit, "dog");
+    assert!(m.how.contains("closest"), "{}", m.how);
+}
+
+#[test]
+fn one_part_grows_moves_and_turns_with_no_designer() {
+    let r = from_words("a lamp").unwrap();
+    let before = finish(&r, true).unwrap();
+    let names = before.part_names();
+    let part = names.last().unwrap().clone();
+    let bbox = |m: &joy_shape::Model, n: &str| m.parts.iter().find(|p| p.name == n).map(|p| (p.check.min, p.check.max)).unwrap();
+    let (lo0, hi0) = bbox(&before, &part);
+    let (bigger, did) = change(&r, "bigger", Some(&part)).unwrap();
+    assert!(did.contains(&part) && did.contains("bigger"), "{did}");
+    let after = finish(&bigger, true).unwrap();
+    let (lo1, hi1) = bbox(&after, &part);
+    assert!(hi1[0] - lo1[0] > (hi0[0] - lo0[0]) * 1.05, "{:?} {:?}", (lo0, hi0), (lo1, hi1));
+    // Grown about its own middle.
+    assert!(((lo1[2] + hi1[2]) - (lo0[2] + hi0[2])).abs() < 1e-3 * (hi0[2] - lo0[2]).max(1.0) + 1e-6);
+    // The other parts are as they were.
+    for other in names.iter().filter(|n| **n != part) {
+        assert_eq!(bbox(&before, other), bbox(&after, other), "{other}");
+    }
+    let (up, did) = change(&r, "move it up", Some(&part)).unwrap();
+    assert!(did.contains("up"), "{did}");
+    assert!(bbox(&finish(&up, true).unwrap(), &part).0[2] > lo0[2]);
+    let (turned, _) = change(&r, "turn it", Some(&part)).unwrap();
+    assert!(finish(&turned, true).is_ok());
+    let (longer, did) = change(&r, "longer", Some(&part)).unwrap();
+    assert!(did.contains("longer"), "{did}");
+    assert!(finish(&longer, true).is_ok());
+    assert!(change(&r, "bigger", Some("nothing-like-this")).is_err());
+}
+
+#[test]
+fn a_first_look_shows_while_the_designer_works_and_its_answer_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut asked = 0;
+    let mut designer = |_: Vec<serde_json::Value>| -> anyhow::Result<String> {
+        asked += 1;
+        Ok("units mm\npart owl\n  ellipsoid 60 50 80 move 0 0 80\n  color brown\n".to_string())
+    };
+    let mut looks = vec![];
+    let m = make_quick("a brown owl", Some(&mut designer), 2, Some(dir.path()), &mut |r: &Made| looks.push(r.recipe.kit.clone())).unwrap();
+    assert_eq!(looks, vec!["bird".to_string()], "the bird kit showed first");
+    assert!(m.how.contains("designer"), "{}", m.how);
+    // The same ask again, said differently: no designer, no wait.
+    let mut never = |_: Vec<serde_json::Value>| -> anyhow::Result<String> { panic!("asked again") };
+    let again = make_quick("Make me a brown owl please", Some(&mut never), 2, Some(dir.path()), &mut |_: &Made| panic!("no first look needed")).unwrap();
+    assert!(again.how.contains("earlier"), "{}", again.how);
+    assert_eq!(again.model.part_names(), m.model.part_names());
+    assert_eq!(asked, 1);
+    assert_eq!(ask_key("Make me a brown owl please"), ask_key("a brown owl"));
+}
