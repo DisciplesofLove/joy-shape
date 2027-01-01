@@ -18,6 +18,7 @@
 
 pub mod change;
 pub mod design;
+pub mod http;
 pub mod mcp;
 pub mod pattern;
 pub mod picture;

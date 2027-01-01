@@ -133,6 +133,9 @@
   (asks, recipes, Joy Shape, and changes in words), all from the kits and the
   maker's rules. `docs/DATASET.md` has it, and a plan for a small Joy Shape
   model (not trained).
+- **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
+  maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
+  request, requests from other sites' web pages refused. No new dependencies.
 
 ## 0.1.0 (2026-12-26)
 
