@@ -100,6 +100,15 @@ A client config entry:
 5. `print_check` before printing, `split` when it is too big for the bed,
    then `export`.
 
+### Pictures
+
+An agent that can see a picture should say what is in it in words and
+`make` those ("a round oak table with one thick leg"), and call the result
+inspired by the picture: it is a new model in that spirit, not a copy or a
+scan. Use only pictures the owner gave you. The library's
+`picture::from_picture` does the same with any seeing model the caller
+passes in.
+
 ## Errors
 
 A tool that fails says what failed, where, and how to fix it, and changes

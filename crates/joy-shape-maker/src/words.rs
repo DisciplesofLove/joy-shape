@@ -231,6 +231,7 @@ pub const CLOSE: &[(&str, &[&str])] = &[
     ("dinosaur", &["lizard", "crocodile", "alligator", "iguana", "gecko", "t-rex", "trex", "stegosaurus", "triceratops", "raptor"]),
     ("butterfly", &["bee", "dragonfly", "ladybug", "ladybird", "moth", "wasp"]),
     ("teddy", &["panda", "koala", "grizzly", "polar-bear"]),
+    ("lamp", &["lampshade", "lantern", "torch", "candle", "candlestick"]),
     ("car", &["truck", "van", "bus", "jeep", "taxi", "cab", "lorry", "pickup", "minivan", "suv", "racecar", "race-car"]),
     ("boat", &["canoe", "kayak", "raft", "submarine", "ferry", "rowboat", "gondola", "tugboat"]),
     ("plane", &["helicopter", "glider", "drone", "biplane", "spaceship", "rocket"]),
@@ -439,7 +440,13 @@ pub fn kit_ask(text: &str) -> Option<KitAsk> {
                         knobs.push(("wave".into(), 1.0));
                     }
                 }
-                "sitting" | "sits" | "seated" | "standing" | "stands" | "pose" | "posed" => {}
+                "sitting" | "sits" | "seated" | "sit" => {
+                    if knob_names.iter().any(|k| k == "sit") {
+                        knobs.retain(|x| x.0 != "sit");
+                        knobs.push(("sit".into(), 1.0));
+                    }
+                }
+                "standing" | "stands" | "pose" | "posed" => {}
                 // Character words that don't change the kit.
                 "friendly" | "cute" | "happy" | "smiling" | "fluffy" | "cuddly" | "soft" | "furry" | "sweet" | "funny" | "cheerful" | "adorable" | "stuffed" => {}
                 "baby" | "young" => size = 0.5,
@@ -601,6 +608,8 @@ pub enum Change {
     Floor(bool),
     /// Keep it slowly turning where it stands (true), or still.
     Turning(bool),
+    /// A pose where the kit has one: ("sit", 1) sits down, ("sit", 0) stands up, ("wave", 1) waves.
+    Pose(String, f64),
     /// Anything else: asked of a model with the recipe.
     Ask(String),
 }
@@ -636,6 +645,28 @@ pub fn change_of(text: &str) -> Option<Change> {
     }
     if ["lie down", "lie it down", "lay it down", "make it lie down", "put it on its back", "lay it on its side", "lie on its side", "lie on its back", "have it lie down", "let it lie down"].iter().any(|p| joined == *p || joined == format!("please {p}")) {
         return Some(Change::Lie(true));
+    }
+    // Poses: "make the dog sit", "sit down", "make it wave".
+    {
+        let w: Vec<&str> = t.iter().map(String::as_str).filter(|x| !matches!(*x, "please" | "make" | "let" | "it" | "him" | "her" | "them" | "the" | "a" | "can" | "you" | "now")).collect();
+        let pose_of = |x: &str| match x {
+            "sit" | "sits" | "sitting" | "seated" => Some(("sit", 1.0)),
+            "wave" | "waves" | "waving" => Some(("wave", 1.0)),
+            _ => None,
+        };
+        // The pose word is the last word, or "down" follows a sit ("sit down", "sit the dog down").
+        let last = w.iter().rev().find(|x| **x != "down").copied().unwrap_or("");
+        // Waving is a pose for someone; "make the flag wave" or "the wings wave" keep moving instead.
+        let someone = |x: &&str| matches!(*x, "teddy" | "bear" | "person" | "figure" | "man" | "woman" | "boy" | "girl" | "kid" | "child" | "he" | "she" | "hand" | "paw" | "wave" | "waves" | "waving" | "hello" | "hi" | "to" | "me" | "us");
+        if !w.is_empty() && w.len() <= 4 && (pose_of(last).is_some() || pose_of(w[0]).is_some()) {
+            let (k, v) = pose_of(last).or_else(|| pose_of(w[0])).unwrap();
+            if !(k == "sit" && w.contains(&"up")) && (k != "wave" || w.iter().all(someone)) {
+                return Some(Change::Pose(k.into(), v));
+            }
+        }
+        if matches!(w.as_slice(), ["stop", "waving"] | ["stop", "wave"] | ["hand", "down"] | ["put", "hand", "down"] | ["put", "its", "hand", "down"]) {
+            return Some(Change::Pose("wave".into(), 0.0));
+        }
     }
     if ["sit it up", "sit up", "stand it up", "make it sit up", "make it stand up", "get up", "stand up"].iter().any(|p| joined == *p || joined == format!("please {p}")) {
         return Some(Change::Lie(false));
@@ -762,7 +793,7 @@ pub fn on_part(c: Option<Change>, part: &str, words: &str) -> std::result::Resul
         Some(Change::Paint(p, colour)) if p.is_empty() => Ok(Change::Paint(part.into(), colour)),
         Some(Change::Moving(p, kind, side)) if p.is_empty() => Ok(Change::Moving(part.into(), kind, side)),
         Some(Change::Open(p, open)) if p.is_empty() => Ok(Change::Open(part.into(), open)),
-        Some(c @ (Change::Undo | Change::Paint(..) | Change::Moving(..) | Change::Open(..))) => Ok(c),
+        Some(c @ (Change::Undo | Change::Paint(..) | Change::Moving(..) | Change::Open(..) | Change::Pose(..))) => Ok(c),
         Some(Change::Delete) => Err(format!("Take off the part named \"{part}\" and keep everything else as it is.")),
         _ => Err(format!("{words} (only the part named \"{part}\": leave every other part as it is)")),
     }

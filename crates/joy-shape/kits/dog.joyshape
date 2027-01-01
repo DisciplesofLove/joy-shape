@@ -1,32 +1,35 @@
 // kit: dog
-// about: a standing dog: a long body, four legs, a head with a snout and floppy ears, and a tail
+// about: a dog, standing or sitting (the sit knob): a long body, four legs, a head with a snout and floppy ears, and a tail
 // words: dog puppy pup hound doggy
 units mm
 let long = 600        // knob 150..1500 how long, nose to tail
+let sit = 0          // knob 0..1 sitting: 0 stands, 1 sits on its haunches
 let k = long/600
 material coat color #c08a4a rough 0.9
 material dark color #5a3a20 rough 0.9
 material nose color #1a1412 rough 0.3
 
 part body in coat
-  ellipsoid 340 170 170 move 0 0 290
-  add capsule radius 30 from (120, 30, 250) to (125, 40, 20) blend 20
-  add capsule radius 30 from (120, -30, 250) to (125, -40, 20) blend 20
-  add capsule radius 30 from (-120, 30, 250) to (-125, 40, 20) blend 20
-  add capsule radius 30 from (-120, -30, 250) to (-125, -40, 20) blend 20
-  add capsule radius 42 from (150, 0, 320) to (200, 0, 400) blend 25
-  add sphere radius 66 move 215 0 430 blend 25
-  add tube radius 34 to 26 path (250, 0, 425) (310, 0, 410) blend 15
-  add tube radius 16 to 9 path (-160, 0, 320) (-220, 0, 380) (-250, 0, 450) blend 10
+  ellipsoid 340 170 170 turn 0 (-45*sit) 0 move (-20*sit) 0 (290 - 90*sit)
+  add capsule radius 30 from ((120 - 40*sit), 30, (250 + 30*sit)) to ((125 - 45*sit), 40, 20) blend 20
+  add capsule radius 30 from ((120 - 40*sit), -30, (250 + 30*sit)) to ((125 - 45*sit), -40, 20) blend 20
+  add capsule radius 30 from ((-120 + 20*sit), (30 + 30*sit), (250 - 160*sit)) to ((-125 + 155*sit), (40 + 15*sit), (20 + 10*sit)) blend 20
+  add capsule radius 30 from ((-120 + 20*sit), (-30 - 30*sit), (250 - 160*sit)) to ((-125 + 155*sit), (-40 - 15*sit), (20 + 10*sit)) blend 20
+  add sphere radius (20 + 40*sit) move (-100 - 10*sit) (40 + 20*sit) (240 - 165*sit) blend 30
+  add sphere radius (20 + 40*sit) move (-100 - 10*sit) (-40 - 20*sit) (240 - 165*sit) blend 30
+  add capsule radius 42 from ((150 - 60*sit), 0, (320 + 10*sit)) to ((200 - 50*sit), 0, (400 + 70*sit)) blend 25
+  add sphere radius 66 move (215 - 50*sit) 0 (430 + 70*sit) blend 25
+  add tube radius 34 to 26 path ((250 - 50*sit), 0, (425 + 70*sit)) ((310 - 50*sit), 0, (410 + 70*sit)) blend 15
+  add tube radius 16 to 9 path ((-160 + 20*sit), 0, (320 - 210*sit)) (-220, 0, (380 - 330*sit)) ((-250 - 30*sit), 0, (450 - 420*sit)) blend 10
   scale k
 
 part ears in dark
-  capsule radius 20 from (205, 55, 465) to (195, 75, 390)
-  add capsule radius 20 from (205, -55, 465) to (195, -75, 390)
+  capsule radius 20 from ((205 - 50*sit), 55, (465 + 70*sit)) to ((195 - 50*sit), 75, (390 + 70*sit))
+  add capsule radius 20 from ((205 - 50*sit), -55, (465 + 70*sit)) to ((195 - 50*sit), -75, (390 + 70*sit))
   scale k
 
 part nose in nose
-  sphere radius 14 move 330 0 420
-  add sphere radius 9 move 262 35 455
-  add sphere radius 9 move 262 -35 455
+  sphere radius 14 move (330 - 50*sit) 0 (420 + 70*sit)
+  add sphere radius 9 move (262 - 50*sit) 35 (455 + 70*sit)
+  add sphere radius 9 move (262 - 50*sit) -35 (455 + 70*sit)
   scale k
