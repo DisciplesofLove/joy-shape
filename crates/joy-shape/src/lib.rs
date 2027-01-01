@@ -22,6 +22,7 @@ pub mod preview;
 pub mod more;
 pub mod pick;
 pub mod prims;
+pub mod slice;
 pub mod soft;
 pub mod split;
 pub mod surface;
