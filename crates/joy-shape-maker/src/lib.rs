@@ -66,6 +66,26 @@ pub fn from_words(words: &str) -> Option<Recipe> {
     Some(r)
 }
 
+/// A first look at something no kit is made for, from the closest kit
+/// ("an owl" from the bird kit), at once; and what to tell the owner. A
+/// designer can then write a truer one. None when a kit fits the words
+/// themselves (use [`from_words`]) or nothing is close.
+pub fn close(words: &str) -> Option<(Recipe, String)> {
+    if words::kit_ask(words).is_some() {
+        return None;
+    }
+    let (kit, said) = words::close_kit(words)?;
+    let low = words.to_lowercase();
+    let spoken = said.replace('-', " ");
+    let at = low.find(&spoken).or_else(|| low.find(&said))?;
+    let len = if low[at..].starts_with(&spoken) { spoken.len() } else { said.len() };
+    let asked = format!("{}{}{}", &low[..at], kit, &low[at + len..]);
+    let ask = words::kit_ask(&asked).filter(|a| a.kit == kit)?;
+    let mut r = recipe::kit_recipe(words, &ask, "kit, close match");
+    r.title = name_of(words);
+    Some((r, format!("a first look from the {kit} kit, the closest to \"{spoken}\"")))
+}
+
 /// A recipe for Joy Shape text someone wrote (an agent, a model, a person).
 pub fn written(source: &str, words: &str, by: &str) -> Recipe {
     Recipe { words: words.into(), title: name_of(words), written: source.into(), stretch: [1.0; 3], by: by.into(), ..Default::default() }
@@ -163,6 +183,14 @@ pub fn dressed(m: &Model, r: &Recipe) -> Model {
 /// what to do instead: write the Joy Shape again, or ask a designer.
 pub fn change(r: &Recipe, said: &str, part: Option<&str>) -> Result<(Recipe, String), String> {
     let c = change_of(said);
+    // One part made bigger, longer, moved or turned: at once, no designer.
+    if let (Some(p), Some(quick)) = (part.filter(|p| !p.trim().is_empty()), c.as_ref()) {
+        if let Some(got) = change::on_part(r, p, quick) {
+            let (next, did) = got.map_err(|e| format!("{e:#}"))?;
+            finish(&next, false).map_err(|p| format!("After that change it doesn't make a shape any more: {}. Nothing was changed.", recipe::plain(&p)))?;
+            return Ok((next, did));
+        }
+    }
     let c = match part.filter(|p| !p.trim().is_empty()) {
         Some(p) => words::on_part(c, p, said).map_err(|why| format!("Changing one part like that needs a designer: {why}. Write the part again in Joy Shape (see `language`), or say a colour, \"make it open\" or \"open it\" for that part."))?,
         None => c.ok_or_else(|| format!("\"{said}\" isn't a change I can make by myself. I can: bigger/smaller/taller/wider/deeper (or by a percentage), turn it, paint it or a part a colour or material, give it spots/stripes/patches, lay it down or stand it up, round the corners, cut a hole in the middle, make a part open on a hinge or slide. Anything else: write the Joy Shape again."))?,
@@ -218,6 +246,13 @@ pub fn make(words: &str, designer: Option<Designer>, tries: usize) -> anyhow::Re
         }
     }
     let Some(ask) = designer else {
+        // No designer: the closest kit is better than nothing, and said so.
+        if let Some((r, how)) = close(words) {
+            if let Ok(m) = finish(&r, true) {
+                let looks = look(words, &m);
+                return Ok(Made { how, recipe: r, model: m, looks });
+            }
+        }
         anyhow::bail!(
             "No kit fits \"{}\" and there is no designer to write one. Write it yourself in Joy Shape (see `language`), or use one of the kits: {}.",
             words.chars().take(80).collect::<String>(),
@@ -343,6 +378,63 @@ pub fn moving(r: &Recipe, m: &Model) -> (Model, Vec<joy_shape::export::Anim>) {
         }
     }
     (out, anims)
+
+/// The words as a cache key: lower case, spelled right, without filler,
+/// so "Make me a red owl" and "a red owl please" are the same ask.
+pub fn ask_key(words: &str) -> String {
+    let said = words::spell(words).to_lowercase();
+    let keep: Vec<&str> = said.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && !matches!(*w, "a" | "an" | "the" | "me" | "make" | "build" | "create" | "please" | "some" | "us" | "for")).collect();
+    keep.join(" ")
+}
+
+fn key_file(words: &str) -> String {
+    // FNV-1a: the same name on every computer and every Rust version.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in ask_key(words).bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}.json")
+}
+
+/// [`make`], quicker:
+/// - a kit that fits is used at once, as in [`make`];
+/// - a designer's earlier answer to the same ask (in `cache`, a folder) is
+///   used again, with no wait;
+/// - otherwise the closest kit ([`close`]) goes to `first_look` at once, so
+///   something shows while the designer works, and the designer's answer
+///   replaces it (and is kept in `cache`);
+/// - with no designer the first look is the answer, said so.
+pub fn make_quick(words: &str, designer: Option<Designer>, tries: usize, cache: Option<&std::path::Path>, first_look: &mut dyn FnMut(&Made)) -> anyhow::Result<Made> {
+    if let Some(r) = from_words(words) {
+        if let Ok(m) = finish(&r, true) {
+            let looks = look(words, &m);
+            return Ok(Made { how: format!("from the {} kit", r.kit), recipe: r, model: m, looks });
+        }
+    }
+    if let Some(dir) = cache {
+        if let Some(r) = std::fs::read(dir.join(key_file(words))).ok().and_then(|b| serde_json::from_slice::<Recipe>(&b).ok()) {
+            if let Ok(m) = finish(&r, false) {
+                let looks = look(words, &m);
+                return Ok(Made { how: format!("kept from an earlier answer by {}", r.by), recipe: Recipe { words: words.into(), title: name_of(words), ..r }, model: m, looks });
+            }
+        }
+    }
+    let rough = close(words).and_then(|(r, how)| finish(&r, true).ok().map(|m| Made { looks: look(words, &m), how, recipe: r, model: m }));
+    let Some(ask) = designer else {
+        return rough.ok_or_else(|| anyhow::anyhow!("No kit fits \"{}\" and there is no designer to write one. Write it yourself in Joy Shape (see `language`).", words.chars().take(80).collect::<String>()));
+    };
+    if let Some(r) = &rough {
+        first_look(r);
+    }
+    let w = design::design(words, "your designer", tries, ask)?;
+    let m = finish(&w.recipe, w.strict).map_err(|p| anyhow::anyhow!(recipe::plain(&p)))?;
+    if let Some(dir) = cache {
+        if std::fs::create_dir_all(dir).is_ok() {
+            let _ = std::fs::write(dir.join(key_file(words)), serde_json::to_vec_pretty(&w.recipe).unwrap_or_default());
+        }
+    }
+    Ok(Made { how: format!("written by the designer in {} answer{}", w.tries, if w.tries == 1 { "" } else { "s" }), recipe: w.recipe, model: m, looks: w.looks })
 }
 
 #[cfg(test)]

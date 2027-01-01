@@ -102,6 +102,13 @@ impl Server {
                 let size = a["size"].as_u64().unwrap_or(768).clamp(128, 2048) as u32;
                 let pics = t.now.files();
                 let mut out = vec![];
+                if a["style"].as_str() == Some("lit") {
+                    let (turn, tilt) = joy_shape::render::Shot::angle(a["angle"].as_str().unwrap_or("corner")).ok_or_else(|| "angle takes corner, front, right, back, left, top, low, or TURN,TILT in degrees.".to_string())?;
+                    let shot = joy_shape::render::Shot { size: size.min(1600), turn, tilt, ..Default::default() };
+                    out.push(text(&format!("{}, lit: sun, sky and soft shadows on a floor. Sizes {} mm.", t.name, mm3(crate::size_mm(&m, &[1.0; 3])))));
+                    out.push(image(&joy_shape::render::png_with(&m, &shot, &pics)));
+                    return Ok(out);
+                }
                 match a["view"].as_str().filter(|v| *v != "all") {
                     Some(v) => {
                         let view = View::parse(v).ok_or_else(|| format!("There is no view called {v}. Use all, front, right, top or corner."))?;
@@ -187,9 +194,13 @@ impl Server {
     fn make(&mut self, a: &Value) -> Result<Vec<Value>, Fail> {
         let words = a["words"].as_str().unwrap_or("").trim();
         let source = a["source"].as_str().unwrap_or("");
+        let mut note = None;
         let r = if !source.trim().is_empty() {
             let r = crate::written(source, if words.is_empty() { "a shape" } else { words }, "agent");
             check_source(&r)?;
+            r
+        } else if let Some((r, how)) = crate::from_words(words).is_none().then(|| crate::close(words)).flatten() {
+            note = Some(format!("No kit is made for this; this is {how}. For a truer one, call make again with source (Joy Shape text), starting from this recipe."));
             r
         } else if words.is_empty() {
             return Err("make needs words (\"a table 1.2 m wide in oak\") or source (Joy Shape text; see the language tool).".into());
@@ -208,7 +219,11 @@ impl Server {
         let t = Thing { name, now: r, before: vec![] };
         let m = self.finished(&t)?;
         self.save(&t)?;
-        Ok(vec![text(&serde_json::to_string_pretty(&self.about(&t, &m)).unwrap_or_default())])
+        let mut about = self.about(&t, &m);
+        if let Some(n) = note {
+            about["note"] = json!(n);
+        }
+        Ok(vec![text(&serde_json::to_string_pretty(&about).unwrap_or_default())])
     }
 
     fn change(&mut self, a: &Value) -> Result<Vec<Value>, Fail> {
@@ -486,7 +501,7 @@ fn tools() -> Vec<Value> {
         json!({ "name": "make", "title": "Make a thing", "description": "Make a new thing from plain words (\"a shelf 2 metres wide with five shelves\", \"a huge brown teddy bear with white spots, waving\") when a kit fits, or from Joy Shape source you write. Gives its size, parts, checks, what looks wrong and its recipe.", "inputSchema": { "type": "object", "properties": { "words": { "type": "string", "description": "What it is, in plain words." }, "source": { "type": "string", "description": "Joy Shape text (see language). Wins over words; words then only name it and judge its looks." }, "name": name }, }, "annotations": rw }),
         json!({ "name": "change", "title": "Change a thing", "description": "Change a thing by words (\"taller\", \"25% smaller\", \"turn it 90 degrees\", \"paint it oak\", \"give it black stripes\", \"lay it down\", \"round the corners\", \"cut a hole in the middle\", \"make the lid open\"), on one part with part, or set kit knobs, or give new source, or undo the last change.", "inputSchema": { "type": "object", "properties": { "name": name, "words": { "type": "string" }, "part": { "type": "string", "description": "Only this part (its name from inspect)." }, "knobs": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Kit knobs to set, like {\"wide\": 900, \"shelves\": 4}." }, "source": { "type": "string", "description": "New Joy Shape text for the whole thing." }, "undo": { "type": "boolean" } }, "required": ["name"] }, "annotations": rw }),
         json!({ "name": "inspect", "title": "Inspect a thing", "description": "A thing's numbers: size in mm, each part's size, volume, closedness, holes and triangles, what looks wrong (with fixes), its recipe and its Joy Shape source.", "inputSchema": { "type": "object", "properties": { "name": name }, "required": ["name"] }, "annotations": ro }),
-        json!({ "name": "look", "title": "Look at a thing", "description": "Pictures of a thing (PNG): front, right, top and corner views on one sheet and the corner view large, or one view. Check proportions and that parts touch.", "inputSchema": { "type": "object", "properties": { "name": name, "view": { "type": "string", "enum": ["all", "front", "right", "top", "corner"] }, "size": { "type": "integer", "minimum": 128, "maximum": 2048 } }, "required": ["name"] }, "annotations": ro }),
+        json!({ "name": "look", "title": "Look at a thing", "description": "Pictures of a thing (PNG): front, right, top and corner views on one sheet and the corner view large, or one view. Check proportions and that parts touch. style \"lit\" gives one finished picture instead: sun, sky, soft shadows, a floor, from angle (corner, front, right, back, left, top, low, or \"TURN,TILT\" in degrees); a few seconds, up to 1600 px.", "inputSchema": { "type": "object", "properties": { "name": name, "view": { "type": "string", "enum": ["all", "front", "right", "top", "corner"] }, "style": { "type": "string", "enum": ["plain", "lit"] }, "angle": { "type": "string" }, "size": { "type": "integer", "minimum": 128, "maximum": 2048 } }, "required": ["name"] }, "annotations": ro }),
         json!({ "name": "compare", "title": "Compare two things", "description": "Two things side by side: sizes, volumes, which parts each has, and a picture of each.", "inputSchema": { "type": "object", "properties": { "a": name, "b": name }, "required": ["a", "b"] }, "annotations": ro }),
         json!({ "name": "import", "title": "Bring in a model", "description": "Bring in an .stl, .obj or .glb file from inside the workspace folder, repaired where it can be (holes closed, faces turned the right way), as a thing you can change by words and export.", "inputSchema": { "type": "object", "properties": { "file": { "type": "string", "description": "Path inside the workspace, like in/vase.stl." }, "name": name, "size_mm": { "type": "number", "description": "Its longest side in mm, when the file's own size is wrong." } }, "required": ["file"] }, "annotations": rw }),
         json!({ "name": "print_check", "title": "Check for printing", "description": "Will it come out of a 3D printer: closed parts, overhangs past 45°, walls too thin, fits the bed, with what to do about each.", "inputSchema": { "type": "object", "properties": { "name": name, "printer": printer }, "required": ["name"] }, "annotations": ro }),
