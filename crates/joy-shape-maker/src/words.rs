@@ -218,6 +218,52 @@ pub fn gloss_with_grain(gloss: f32, grain: Grain) -> f32 {
 /// "a shelf 2 metres wide with five shelves", "a small oak table",
 /// "a sign that says OPEN". `None` when the words say more than a kit can
 /// be sure of ("a table shaped like a dragon"): then a model is asked.
+/// Things no kit is made for, and the kit closest to each: shown at once as
+/// a first look (and said so), while a designer may write a truer one.
+pub const CLOSE: &[(&str, &[&str])] = &[
+    ("bird", &["owl", "parrot", "penguin", "duck", "duckling", "chicken", "hen", "rooster", "pigeon", "crow", "raven", "flamingo", "toucan", "peacock", "ostrich", "swan", "goose", "turkey", "chick"]),
+    ("cat", &["lion", "lioness", "tiger", "leopard", "cheetah", "panther", "jaguar", "lynx", "cougar"]),
+    ("dog", &["wolf", "fox", "coyote", "jackal", "hyena", "dingo", "husky", "poodle", "labrador", "terrier", "corgi", "beagle", "dachshund"]),
+    ("horse", &["donkey", "zebra", "unicorn", "deer", "reindeer", "goat", "llama", "alpaca", "camel", "moose", "elk", "antelope", "cow", "bull", "calf"]),
+    ("fish", &["whale", "dolphin", "shark", "salmon", "tuna", "orca", "seal"]),
+    ("rabbit", &["mouse", "hamster", "squirrel", "guinea", "chipmunk", "rat", "kangaroo"]),
+    ("elephant", &["rhino", "rhinoceros", "hippo", "hippopotamus", "tapir"]),
+    ("dinosaur", &["lizard", "crocodile", "alligator", "iguana", "gecko", "t-rex", "trex", "stegosaurus", "triceratops", "raptor"]),
+    ("butterfly", &["bee", "dragonfly", "ladybug", "ladybird", "moth", "wasp"]),
+    ("teddy", &["panda", "koala", "grizzly", "polar-bear"]),
+    ("car", &["truck", "van", "bus", "jeep", "taxi", "cab", "lorry", "pickup", "minivan", "suv", "racecar", "race-car"]),
+    ("boat", &["canoe", "kayak", "raft", "submarine", "ferry", "rowboat", "gondola", "tugboat"]),
+    ("plane", &["helicopter", "glider", "drone", "biplane", "spaceship", "rocket"]),
+    ("house", &["mansion", "villa", "barn", "shed", "bungalow", "castle", "church", "chapel", "cabin", "shack", "birdhouse", "kennel", "doghouse"]),
+    ("tree", &["willow", "birch", "cherry", "apple-tree", "elm", "beech", "sycamore", "baobab"]),
+    ("pine", &["spruce", "cedar", "redwood", "sequoia", "larch", "yew"]),
+    ("flower", &["tulip", "sunflower", "lily", "poppy", "orchid", "daffodil", "lotus", "dandelion"]),
+    ("chair", &["armchair", "recliner", "throne", "rocking-chair", "highchair"]),
+    ("stool", &["ottoman", "footstool", "pouf", "hassock"]),
+    ("sofa", &["futon", "chaise", "daybed"]),
+    ("cabinet", &["nightstand", "bedside-table", "drawers", "chest-of-drawers", "locker", "hutch"]),
+    ("vase", &["jar", "jug", "pitcher", "pot-vase", "carafe"]),
+    ("cup", &["teacup", "tumbler", "glass", "beaker"]),
+    ("lamp", &["lantern", "torch", "streetlight", "street-lamp", "lamppost"]),
+    ("guitar", &["violin", "banjo", "cello", "mandolin", "lute"]),
+    ("figure", &["statue", "sculpture", "knight", "soldier", "doll", "king", "queen", "boy", "girl", "child", "kid"]),
+    ("rock", &["pebble", "stones", "crystal", "meteor"]),
+    ("table", &["coffee-table", "side-table", "end-table", "picnic-table"]),
+];
+
+/// The kit closest to something no kit is made for ("owl" → bird), and the word that picked it.
+pub fn close_kit(text: &str) -> Option<(&'static str, String)> {
+    let toks = tokens(text);
+    let joined: Vec<String> = toks.windows(2).map(|w| w.join("-")).chain(toks.iter().cloned()).collect();
+    for t in &joined {
+        let w = singular(t);
+        if let Some((kit, _)) = CLOSE.iter().find(|(_, ws)| ws.iter().any(|x| *x == w || *x == t.as_str())) {
+            return Some((kit, t.clone()));
+        }
+    }
+    None
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct KitAsk {
     pub kit: String,
