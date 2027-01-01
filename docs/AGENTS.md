@@ -39,6 +39,29 @@ Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`)
 and most other MCP clients take the same `command` and `args`. On Windows
 use the `.exe` path, with forward slashes or doubled backslashes in JSON.
 
+### Over local HTTP
+
+For an agent that connects to an address instead of starting a program:
+
+    joy-shape-mcp --workspace ~/joy-shapes --http 8765 --token <at least 16 characters>
+
+It serves `http://127.0.0.1:8765/mcp` (MCP over HTTP, plain JSON answers).
+Without `--token` (or `JOY_SHAPE_MCP_TOKEN`) it makes a token and prints it.
+
+- Only this computer can connect: it listens on 127.0.0.1 alone.
+- Every request needs `Authorization: Bearer <token>`; without it, 401.
+- A request whose `Host` isn't this address, or that comes from a web page on
+  another site (`Origin`), gets 403, so no web page can reach it through your
+  browser.
+- One request at a time, `POST /mcp`; notifications get 202; there are no
+  event streams (GET gets 405).
+
+A client config entry:
+
+```json
+{ "mcpServers": { "joy-shape": { "type": "http", "url": "http://127.0.0.1:8765/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
 ## The tools
 
 | tool | what it does |
