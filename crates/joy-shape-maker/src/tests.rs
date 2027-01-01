@@ -409,14 +409,19 @@ fn parts_keep_moving_in_the_file() {
     assert_eq!(chans[0]["target"]["path"], "rotation");
     let (still, _) = change(&spun, "stop the wheels", None).unwrap();
     assert!(moving(&still, &finish(&still, true).unwrap()).1.is_empty());
-    // A plane's propeller, a clock's hands, a bird's wings.
-    for (w, said, n) in [("a plane", "make the prop spin", 1), ("a clock", "make the hands turn", 0), ("a bird", "make the wings flap", 2)] {
+    // A plane's propeller (the kit's prop part also holds its three wheels, which spin too), a clock's hands, a bird's wings.
+    for (w, said, n) in [("a plane", "make the prop spin", 4), ("a clock", "make the hands turn", 0), ("a bird", "make the wings flap", 2)] {
         let r = from_words(w).unwrap();
         let (next, did) = change(&r, said, None).unwrap_or_else(|e| panic!("{w}: {e}"));
         let (_, a) = moving(&next, &finish(&next, true).unwrap());
         assert!(!a.is_empty(), "{w}: {did}");
         if n > 0 {
             assert_eq!(a.len(), n, "{w}: {a:?}");
+        }
+        if w == "a plane" {
+            let prop = a.iter().max_by(|x, y| x.pivot[0].total_cmp(&y.pivot[0])).unwrap();
+            assert_eq!(prop.axis, [1.0, 0.0, 0.0], "the propeller at the nose spins about the plane's length");
+            assert!(a.iter().filter(|x| x.axis == [0.0, 1.0, 0.0]).count() == 3, "the wheels roll about their axles");
         }
     }
     assert!(change(&from_words("a table").unwrap(), "make the wheels spin", None).is_err(), "no wheels on a table");

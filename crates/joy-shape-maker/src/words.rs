@@ -218,7 +218,6 @@ pub fn gloss_with_grain(gloss: f32, grain: Grain) -> f32 {
 /// "a shelf 2 metres wide with five shelves", "a small oak table",
 /// "a sign that says OPEN". `None` when the words say more than a kit can
 /// be sure of ("a table shaped like a dragon"): then a model is asked.
-#[derive(Debug, Clone, PartialEq)]
 /// Things no kit is made for, and the kit closest to each: shown at once as
 /// a first look (and said so), while a designer may write a truer one.
 pub const CLOSE: &[(&str, &[&str])] = &[
@@ -265,6 +264,7 @@ pub fn close_kit(text: &str) -> Option<(&'static str, String)> {
     None
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct KitAsk {
     pub kit: String,
     pub knobs: Vec<(String, f64)>,

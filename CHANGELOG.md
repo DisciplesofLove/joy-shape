@@ -102,6 +102,18 @@
   curves cut a little differently. Every capital and digit is tested in
   both fonts at every curve setting.
 - 49 unit tests.
+- **Faster making:** things no kit has get the closest kit at once (an owl
+  starts from the bird, a truck from the car, a wolf from the dog), said
+  plainly as a first look. One part grows, shrinks, moves or turns by words
+  with no model ("make the seat bigger", "move the lamp up", "turn the
+  head"). `make_quick` shows that first look while a designer works, and
+  keeps designer answers in a cache folder, so asking again is instant.
+- **Parts that keep moving:** "make the wheels spin", "make the fan turn",
+  "make the wings flap", "make the tail wag", "make it bob"; "stop the
+  wheels" stops them. The .glb file carries a looping animation: each
+  moving part turns about its own middle or joint (a part of many pieces,
+  like four wheels, moves piece by piece). Kits whose tail is part of the
+  body (dog, cat) can't wag it yet.
 - **Sitting:** the dog and the person figure have a `sit` knob. "A sitting
   dog", "make the dog sit", "sit down" and "stand up" work by words; "make
   it wave" / "stop waving" for the teddy and figure.
