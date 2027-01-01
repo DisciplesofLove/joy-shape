@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn chat(model: &str, turns: Vec<serde_json::Value>) -> anyhow::Result<String> {
     let host = std::env::var("JOY_MADE_BASE").unwrap_or_else(|_| "127.0.0.1:11434".into());
-    let body = serde_json::json!({ "model": model, "messages": turns, "stream": false, "keep_alive": "30m", "options": { "temperature": 0.2 } }).to_string();
+    let body = serde_json::json!({ "model": model, "messages": turns, "stream": false, "keep_alive": "30m", "options": { "temperature": 0.2, "num_ctx": 8192 } }).to_string();
     let mut c = std::net::TcpStream::connect(&host)?;
     write!(c, "POST /api/chat HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
     let mut raw = vec![];
@@ -88,5 +88,5 @@ fn twenty_requests_timed() {
     }
     let first: f64 = rows.iter().map(|r| r.1).sum();
     let done: f64 = rows.iter().map(|r| r.2).sum();
-    println!("TOTAL {} requests: {first:.1} s until something shows, {done:.1} s until done ({:.1} s wall)", rows.len(), done, total.elapsed().as_secs_f64());
+    println!("TOTAL {} requests: {first:.1} s until something shows, {done:.1} s until done ({:.1} s wall)", rows.len(), total.elapsed().as_secs_f64());
 }
