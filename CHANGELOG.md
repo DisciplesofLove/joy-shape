@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
-  maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
-  request, requests from other sites' web pages refused. No new dependencies.
 - **The maker on its own, for any agent:** a new crate, `joy-shape-maker`,
   holds the maker that was inside Joy Create: plain words fill a kit (sizes,
   counts, colours, patterns, poses), recipes change by words ("taller",
@@ -99,6 +96,9 @@
   curves cut a little differently. Every capital and digit is tested in
   both fonts at every curve setting.
 - 49 unit tests.
+- **Local HTTP for agents:** `joy-shape-mcp --http [PORT] --token T` serves the
+  maker at `http://127.0.0.1:PORT/mcp`: this computer only, a token on every
+  request, requests from other sites' web pages refused. No new dependencies.
 
 ## 0.1.0 (2026-12-26)
 
