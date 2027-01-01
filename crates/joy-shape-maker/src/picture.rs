@@ -83,7 +83,28 @@ pub fn from_picture(picture: &[u8], said: &str, see: Designer, designer: Option<
     let Some(words) = tidy(&answer) else {
         bail!("The model couldn't see one clear thing in that picture. Try a picture of just the thing, or say what it is.");
     };
-    let mut made = crate::make(&words, designer, tries)?;
+    // A seeing model says more than a kit reads ("with four legs"): the words
+    // up to the first "with" or comma are tried for a kit too.
+    let low = words.to_lowercase();
+    let cut = [" with ", " that ", " which ", ", ", " and ", " on ", " in ", " sitting", " standing", " resembling", " featuring", " casting", " made of "].iter().filter_map(|c| low.find(c)).min().unwrap_or(low.len());
+    let simple = words[..cut].trim().to_string();
+    // Then the thing itself, with the word before it ("a blue toy truck" → "a blue truck", "a truck").
+    let w: Vec<&str> = simple.split_whitespace().filter(|x| !matches!(x.to_lowercase().as_str(), "a" | "an" | "the")).collect();
+    let mut tries_words = vec![words.clone(), simple.clone()];
+    if let Some(last) = w.last() {
+        if w.len() > 2 {
+            tries_words.push(format!("a {} {last}", w[0]));
+        }
+        tries_words.push(format!("a {last}"));
+    }
+    let kit_words = tries_words.iter().find(|t| crate::from_words(t).is_some()).cloned();
+    let mut made = match kit_words {
+        Some(t) => crate::make(&t, None, 1)?,
+        None => match crate::make(&words, designer, tries) {
+            Ok(m) => m,
+            Err(e) => tries_words[1..].iter().find_map(|t| crate::make(t, None, 1).ok()).ok_or(e)?,
+        },
+    };
     let title = name_of(&words);
     made.recipe.title = format!("{title}, inspired by your picture").chars().take(70).collect();
     made.recipe.words = format!("{words} (from a picture)");

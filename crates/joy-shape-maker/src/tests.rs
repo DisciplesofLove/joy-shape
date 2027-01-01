@@ -443,7 +443,7 @@ fn a_dog_sits_and_stands_and_a_person_sits_on_the_floor() {
     let (sat, did) = change(&dog, "make the dog sit", None).unwrap();
     assert!(did.contains("Sat"), "{did}");
     let (a, b) = (size(&dog), size(&sat));
-    assert!(b[0] < a[0], "a sitting dog is shorter nose to tail: {a:?} {b:?}");
+    assert!(b[2] > a[2], "a sitting dog holds its head higher: {a:?} {b:?}");
     let m = finish(&sat, true).unwrap();
     assert!(m.parts.iter().all(|p| p.check.watertight));
     // It still touches the floor and nothing floats off.
@@ -482,8 +482,14 @@ fn things_stack_more_than_one_level_on_the_floor() {
     };
     let (t, c, l) = (span("s0_"), span("s1_"), span("s2_"));
     assert!(t.0.abs() < 1e-3, "table on the floor: {t:?}");
-    assert!((c.0 - t.1).abs() < 1e-3 && (l.0 - c.1).abs() < 1e-3, "{t:?} {c:?} {l:?}");
+    assert!((c.0 - t.1).abs() < 1e-3, "the crate on the table top: {t:?} {c:?}");
+    assert!(l.0 > c.0 && l.0 < c.1, "the lamp stands in the open crate, on its floor: {c:?} {l:?}");
     assert!(r.title.to_lowercase().contains("lamp on"), "{}", r.title);
+    // A teddy on a chair sits on the seat, not on top of the back.
+    let m = finish(&from_words("a teddy bear on a chair").unwrap(), true).unwrap();
+    let chair_top = m.parts.iter().filter(|p| p.name.starts_with("s0_")).map(|p| p.check.max[2]).fold(f64::MIN, f64::max);
+    let teddy_low = m.parts.iter().filter(|p| p.name.starts_with("s1_")).map(|p| p.check.min[2]).fold(f64::MAX, f64::min);
+    assert!(teddy_low < chair_top * 0.7, "teddy bottom {teddy_low}, chair top {chair_top}");
     let (stacked, _) = change(&r, "make it taller", None).unwrap();
     assert!(finish(&stacked, true).is_ok(), "a stack changes like anything else");
     let three = finish(&from_words("a stack of three crates").unwrap(), true).unwrap();
@@ -508,4 +514,10 @@ fn a_picture_becomes_a_thing_inspired_by_it() {
     let mut any = |_: Vec<serde_json::Value>| -> anyhow::Result<String> { Ok("a chair".into()) };
     assert!(crate::picture::from_picture(b"not a picture", "", &mut any, None, 1).is_err());
     assert_eq!(crate::picture::tidy("Sure! Here it is: a blue teapot with a round lid."), Some("a blue teapot with a round lid".into()));
+    // What a real seeing model said for pictures of the lamp and the car kits.
+    for (said, kit) in [("a white lampshade on a gray stand with a round base, casting a soft shadow", "lamp"), ("a blue toy truck with a dark gray cargo box on top and black wheels", "car")] {
+        let mut see = |_: Vec<serde_json::Value>| -> anyhow::Result<String> { Ok(said.to_string()) };
+        let made = crate::picture::from_picture(&png, "", &mut see, None, 1).unwrap_or_else(|e| panic!("{said}: {e}"));
+        assert_eq!(made.recipe.kit, kit, "{said}");
+    }
 }

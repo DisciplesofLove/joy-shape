@@ -231,6 +231,7 @@ pub const CLOSE: &[(&str, &[&str])] = &[
     ("dinosaur", &["lizard", "crocodile", "alligator", "iguana", "gecko", "t-rex", "trex", "stegosaurus", "triceratops", "raptor"]),
     ("butterfly", &["bee", "dragonfly", "ladybug", "ladybird", "moth", "wasp"]),
     ("teddy", &["panda", "koala", "grizzly", "polar-bear"]),
+    ("lamp", &["lampshade", "lantern", "torch", "candle", "candlestick"]),
     ("car", &["truck", "van", "bus", "jeep", "taxi", "cab", "lorry", "pickup", "minivan", "suv", "racecar", "race-car"]),
     ("boat", &["canoe", "kayak", "raft", "submarine", "ferry", "rowboat", "gondola", "tugboat"]),
     ("plane", &["helicopter", "glider", "drone", "biplane", "spaceship", "rocket"]),

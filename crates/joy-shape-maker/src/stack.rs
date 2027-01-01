@@ -93,9 +93,11 @@ fn prefixed(src: &str, line: &str, pre: &str) -> String {
     out
 }
 
-fn bounds_of(src: &str) -> Option<([f64; 3], [f64; 3])> {
+/// The box around what a Joy Shape text makes, and its triangles.
+fn built(src: &str) -> Option<([f64; 3], [f64; 3], Vec<[[f64; 3]; 3]>)> {
     let m = joy_shape::make(src, false).ok()?;
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    let mut tris = vec![];
     for p in &m.parts {
         for v in &p.mesh.pos {
             for k in 0..3 {
@@ -103,8 +105,40 @@ fn bounds_of(src: &str) -> Option<([f64; 3], [f64; 3])> {
                 hi[k] = hi[k].max(v[k]);
             }
         }
+        tris.extend(p.mesh.tri.iter().map(|t| t.map(|i| p.mesh.pos[i as usize])));
     }
-    (lo[0] <= hi[0]).then_some((lo, hi))
+    (lo[0] <= hi[0]).then_some((lo, hi, tris))
+}
+
+/// How high something standing on `tris` rests when its footprint is
+/// `foot` (x and y ranges): the highest surface under any of 7 × 7 points
+/// across it. A teddy on a chair rests on the seat, not the top of the
+/// back; a crate on a crate rests on the rims; a small thing on an open
+/// crate stands on its floor. None when nothing is under it.
+fn rest_height(tris: &[[[f64; 3]; 3]], foot: [(f64, f64); 2]) -> Option<f64> {
+    const N: usize = 7;
+    let mut best: Option<f64> = None;
+    for i in 0..N {
+        for j in 0..N {
+            let x = foot[0].0 + (foot[0].1 - foot[0].0) * i as f64 / (N - 1) as f64;
+            let y = foot[1].0 + (foot[1].1 - foot[1].0) * j as f64 / (N - 1) as f64;
+            for t in tris {
+                let [a, b, c] = *t;
+                let d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+                if d.abs() < 1e-12 {
+                    continue;
+                }
+                let u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d;
+                let v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d;
+                let w = 1.0 - u - v;
+                if u >= -1e-9 && v >= -1e-9 && w >= -1e-9 {
+                    let z = u * a[2] + v * b[2] + w * c[2];
+                    best = Some(best.map_or(z, |m: f64| m.max(z)));
+                }
+            }
+        }
+    }
+    best
 }
 
 /// One recipe of the stack, each level centred on the top of the one below.
@@ -116,18 +150,24 @@ pub fn stack_recipe(words: &str, levels: &[KitAsk]) -> Result<Recipe> {
     let mut titles = vec![];
     let mut paint: Vec<(String, String)> = vec![];
     // Where the top of the stack is so far, and the middle of the level below.
-    let mut top: Option<(f64, [f64; 2])> = None;
+    // The level below, where it stands: its triangles and its middle.
+    let mut below: Option<(Vec<[[f64; 3]; 3]>, f64, [f64; 2])> = None;
     for (n, ask) in levels.iter().enumerate() {
         let r = kit_recipe(words, ask, "kit");
         titles.push(r.title.clone());
         let src = r.source()?;
-        let Some((lo, hi)) = bounds_of(&src) else { bail!("The {} kit didn't build.", ask.kit) };
+        let Some((lo, hi, tris)) = built(&src) else { bail!("The {} kit didn't build.", ask.kit) };
         let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-        let d = match top {
+        let d = match &below {
             None => [0.0, 0.0, -lo[2]],
-            Some((z, m)) => [m[0] - mid[0], m[1] - mid[1], z - lo[2]],
+            Some((under, top, m)) => {
+                let (dx, dy) = (m[0] - mid[0], m[1] - mid[1]);
+                let z = rest_height(under, [(lo[0] + dx, hi[0] + dx), (lo[1] + dy, hi[1] + dy)]).unwrap_or(*top);
+                [dx, dy, z - lo[2]]
+            }
         };
-        top = Some((d[2] + hi[2], [mid[0] + d[0], mid[1] + d[1]]));
+        let placed: Vec<[[f64; 3]; 3]> = tris.iter().map(|t| t.map(|p| [p[0] + d[0], p[1] + d[1], p[2] + d[2]])).collect();
+        below = Some((placed, d[2] + hi[2], [mid[0] + d[0], mid[1] + d[1]]));
         let f = |v: f64| (v * 1000.0).round() / 1000.0;
         let nudge = format!("  move {} {} {}", f(d[0]), f(d[1]), f(d[2]));
         let pre = format!("s{n}_");

@@ -83,13 +83,12 @@ fn write_the_examples_dataset() {
     for a in ASKS {
         asks.push((String::new(), a.to_string()));
     }
-    for (kit, words) in &asks {
-        let made = from_words(words).map(|r| (r, "kit".to_string())).or_else(|| close(words).map(|(r, how)| (r, how)));
-        let Some((r, how)) = made else { continue };
-        let Ok(m) = finish(&r, true) else {
-            n_bad += 1;
-            continue;
-        };
+    // Each ask is made and changed on its own, so they run side by side; the
+    // lines are written in the same order every time.
+    let one = |kit: &str, words: &str| -> Option<(String, Vec<String>)> {
+        let made = from_words(words).map(|r| (r, "kit".to_string())).or_else(|| close(words));
+        let (r, how) = made?;
+        let m = finish(&r, true).ok()?;
         let source = r.source().unwrap_or_default();
         let size = size_mm(&m, &[1.0; 3]).map(|v| (v * 10.0).round() / 10.0);
         let row = json!({
@@ -98,15 +97,31 @@ fn write_the_examples_dataset() {
             "parts": m.part_names(), "closed": m.parts.iter().all(|p| p.check.watertight),
             "looks_wrong": look(words, &m),
         });
-        writeln!(examples, "{row}").unwrap();
-        n_ex += 1;
+        let mut ch = vec![];
         for c in CHANGES {
             if let Ok((next, did)) = change(&r, c, None) {
                 let after = next.source().unwrap_or_default();
                 let closed = finish(&next, true).map(|m| m.parts.iter().all(|p| p.check.watertight)).unwrap_or(false);
-                writeln!(changes, "{}", json!({ "words": words, "change": c, "did": did, "before": source, "after": after, "recipe_after": next, "closed": closed })).unwrap();
-                n_ch += 1;
+                ch.push(json!({ "words": words, "change": c, "did": did, "before": source, "after": after, "recipe_after": next, "closed": closed }).to_string());
             }
+        }
+        Some((row.to_string(), ch))
+    };
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8);
+    let results: Vec<Option<(String, Vec<String>)>> = std::thread::scope(|s| {
+        let chunks: Vec<_> = asks.chunks(asks.len().div_ceil(threads)).map(|c| s.spawn(move || c.iter().map(|(k, w)| one(k, w)).collect::<Vec<_>>())).collect();
+        chunks.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    for r in results {
+        let Some((row, ch)) = r else {
+            n_bad += 1;
+            continue;
+        };
+        writeln!(examples, "{row}").unwrap();
+        n_ex += 1;
+        for c in ch {
+            writeln!(changes, "{c}").unwrap();
+            n_ch += 1;
         }
     }
     let note = format!("{n_ex} examples, {n_ch} changes in words, {n_bad} that didn't build, from {} kits", joy_shape::kits::all().len());
