@@ -21,6 +21,7 @@ pub mod mesh;
 pub mod preview;
 pub mod more;
 pub mod pick;
+pub mod render;
 pub mod prims;
 pub mod slice;
 pub mod soft;
