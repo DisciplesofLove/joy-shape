@@ -48,7 +48,7 @@ use the `.exe` path, with forward slashes or doubled backslashes in JSON.
 | `make` | A new thing from `words` (a kit fills from them: sizes, counts, colour, pattern, pose) or from Joy Shape `source` you write. |
 | `change` | By `words` ("taller", "25% smaller", "paint the legs black", "give it spots", "lay it down", "round the corners", "make the lid open"), on one `part`, by kit `knobs`, by new `source`, or `undo`. |
 | `inspect` | Size in mm, each part's size, volume, closedness, holes, triangles, what looks wrong, the recipe and the source. |
-| `look` | PNG pictures: front, right, top and corner views on one sheet, and the corner view large; or one `view`. |
+| `look` | PNG pictures: front, right, top and corner views on one sheet, and the corner view large; or one `view`. `style: "lit"` gives one finished picture (sun, sky, soft shadows, a floor) from `angle` (corner, front, right, back, left, top, low, or `"TURN,TILT"`). |
 | `compare` | Two things side by side: sizes, volumes, parts, a picture of each. |
 | `import` | Bring in an .stl, .obj or .glb from inside the workspace, repaired where it can be, to change and export. |
 | `print_check` | Closed parts, overhangs past 45°, thin walls, fits the bed; what to do about each. |

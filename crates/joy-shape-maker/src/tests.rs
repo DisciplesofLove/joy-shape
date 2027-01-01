@@ -297,6 +297,18 @@ fn a_colour_3mf_has_a_colour_per_part() {
     let body = String::from_utf8(files.into_iter().find(|f| f.0 == "3D/3dmodel.model").unwrap().1).unwrap();
     assert_eq!(body.matches("<base ").count(), m.parts.len());
     assert_eq!(body.matches("<object ").count(), m.parts.len());
+
+}
+
+#[test]
+fn an_agent_can_ask_for_a_lit_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = crate::mcp::Server::new(dir.path()).unwrap();
+    s.call("make", &serde_json::json!({ "name": "lamp", "words": "a lamp" })).unwrap();
+    let got = s.call("look", &serde_json::json!({ "name": "lamp", "style": "lit", "angle": "front", "size": 160 })).unwrap();
+    assert_eq!(got.len(), 2);
+    assert_eq!(got[1]["type"], "image");
+    assert!(s.call("look", &serde_json::json!({ "name": "lamp", "style": "lit", "angle": "sideways" })).is_err());
 }
 
 #[test]
