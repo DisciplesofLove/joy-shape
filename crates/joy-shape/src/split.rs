@@ -154,69 +154,128 @@ fn cut_part(part: &Part, n: [usize; 3], shift: f64, pegs: bool, k: f64) -> (Vec<
     // The same tolerance the engine's own booleans use.
     let eps = 1e-5 / k;
     let cut_at = |axis: usize, i: usize| lo[axis] + size[axis] * (i as f64 + if i > 0 && i < n[axis] { shift } else { 0.0 }) / n[axis] as f64;
-    let polys = soft::polys(&part.mesh.pos, &part.mesh.tri);
-    // Each cell of the grid, and what of the part is inside it.
-    let mut cells: Vec<([usize; 3], Vec<Poly>)> = vec![];
-    for ix in 0..n[0] {
-        for iy in 0..n[1] {
-            for iz in 0..n[2] {
-                let idx = [ix, iy, iz];
-                let (a, b): (V3, V3) = (
-                    std::array::from_fn(|i| if idx[i] == 0 { lo[i] - size[i] } else { cut_at(i, idx[i]) }),
-                    std::array::from_fn(|i| if idx[i] + 1 == n[i] { hi[i] + size[i] } else { cut_at(i, idx[i] + 1) }),
-                );
-                let cell = moved(prims::block(sub(b, a)), mid(a, b));
-                let inside = csg::intersect(polys.clone(), cell, eps);
-                if csg::volume(&inside).abs() > 1e-9 * size[0] * size[1] * size[2] {
-                    cells.push((idx, inside));
+    let cells_all: Vec<[usize; 3]> = (0..n[0]).flat_map(|x| (0..n[1]).flat_map(move |y| (0..n[2]).map(move |z| [x, y, z]))).collect();
+    // Pegs first: on each inner cut, between each pair of neighbouring cells,
+    // out of the lower cell (below the cut) into a hole in the upper one.
+    struct Peg {
+        axis: usize,
+        lower: [usize; 3],
+        at: V3,
+        r: f64,
+        len: f64,
+    }
+    let mut plan: Vec<Peg> = vec![];
+    if pegs {
+        for axis in 0..3 {
+            for &ia in cells_all.iter().filter(|c| c[axis] + 1 < n[axis]) {
+                let at = cut_at(axis, ia[axis] + 1);
+                let span: [(f64, f64); 3] = std::array::from_fn(|i| (cut_at(i, ia[i]).max(lo[i]), cut_at(i, ia[i] + 1).min(hi[i])));
+                let (r, spots) = peg_spots(&part.mesh, axis, at, span, k);
+                for p in spots {
+                    plan.push(Peg { axis, lower: ia, at: p, r, len: (3.0 * r).min(PEG_LONG / k) });
                 }
             }
         }
     }
-    let mut peg_count = vec![(0usize, 0usize); cells.len()];
-    if pegs {
-        // Between each pair of neighbouring cells: pegs out of the lower one into the upper one.
-        for a in 0..cells.len() {
-            for b in 0..cells.len() {
-                let (ia, ib) = (cells[a].0, cells[b].0);
-                let Some(axis) = (0..3).find(|&i| ib[i] == ia[i] + 1 && (0..3).all(|j| j == i || ib[j] == ia[j])) else { continue };
-                let at = cut_at(axis, ib[axis]);
-                let span: [(f64, f64); 3] = std::array::from_fn(|i| (cut_at(i, ia[i]).max(lo[i]), cut_at(i, ia[i] + 1).min(hi[i])));
-                let (r, spots) = peg_spots(&part.mesh, axis, at, span, k);
-                for p in spots {
-                    let len = (3.0 * r).min(PEG_LONG / k);
-                    let peg = peg_polys(axis, p, r, 2.0 * len);
-                    let hole = peg_polys(axis, p, r + CLEARANCE / k, 2.0 * len + 2.0 * CLEARANCE / k);
-                    let with = csg::union(std::mem::take(&mut cells[a].1), peg, eps);
-                    cells[a].1 = with;
-                    let without = csg::subtract(std::mem::take(&mut cells[b].1), hole, eps);
-                    cells[b].1 = without;
-                    peg_count[a].0 += 1;
-                    peg_count[b].1 += 1;
+    let upper = |p: &Peg| {
+        let mut u = p.lower;
+        u[p.axis] += 1;
+        u
+    };
+    // Slabs along x, then y, then z: each cut clips every triangle once and
+    // caps the cut flat, with its pegs and holes (see `slice`), so dense
+    // curved surfaces come out without cracks. `fixed` holds the cell
+    // numbers already chosen along the earlier axes.
+    let slabs = |m: &TriMesh, axis: usize, fixed: &[usize]| -> Vec<TriMesh> {
+        let ours = |p: &&Peg, cell: [usize; 3]| p.axis == axis && (0..axis).all(|a| cell[a] == fixed[a]);
+        (0..n[axis])
+            .map(|i| {
+                let mut s = m.clone();
+                if i > 0 {
+                    // Holes for the pegs of the cell below this cut.
+                    let tubes: Vec<crate::slice::Tube> = plan.iter().filter(|p| ours(p, upper(p)) && upper(p)[axis] == i).map(|p| crate::slice::Tube { mid: p.at, r: p.r + CLEARANCE / k, len: p.len + CLEARANCE / k }).collect();
+                    s = crate::slice::cut_with(&s, axis, cut_at(axis, i), false, &tubes);
                 }
+                if i + 1 < n[axis] {
+                    let tubes: Vec<crate::slice::Tube> = plan.iter().filter(|p| ours(p, p.lower) && p.lower[axis] == i).map(|p| crate::slice::Tube { mid: p.at, r: p.r, len: p.len }).collect();
+                    s = crate::slice::cut_with(&s, axis, cut_at(axis, i + 1), true, &tubes);
+                }
+                s
+            })
+            .collect()
+    };
+    let whole = TriMesh { pos: part.mesh.pos.clone(), tri: part.mesh.tri.clone() };
+    let mut sliced: Vec<([usize; 3], TriMesh)> = vec![];
+    for (ix, sx) in slabs(&whole, 0, &[]).iter().enumerate() {
+        for (iy, sy) in slabs(sx, 1, &[ix]).iter().enumerate() {
+            for (iz, sz) in slabs(sy, 2, &[ix, iy]).into_iter().enumerate() {
+                sliced.push(([ix, iy, iz], compact(&sz)));
             }
         }
     }
     let tol = eps * 10.0;
+    let polys = soft::polys(&part.mesh.pos, &part.mesh.tri);
     let (mut out, mut mended) = (vec![], 0);
-    for (i, (_, polys)) in cells.iter().enumerate() {
-        let mut m = mesh::weld(polys, tol);
+    let mut peg_total = 0;
+    for (idx, m) in sliced {
         let mut check = mesh::check(&m);
-        // Cutting a dense curved surface can leave hairline cracks: close them
-        // the way a model brought in is repaired.
+        let mut m = m;
+        if check.volume.abs() <= 1e-9 * size[0] * size[1] * size[2] {
+            continue;
+        }
+        let (pegs_out, holes_in) = (plan.iter().filter(|p| p.lower == idx).count(), plan.iter().filter(|p| upper(p) == idx).count());
         if !check.watertight {
-            let (fixed, _) = crate::import::repair(crate::import::Mesh { pts: m.pos.clone(), tris: m.tri.clone() });
-            let again = TriMesh { pos: fixed.pts, tri: fixed.tris };
-            let c = mesh::check(&again);
-            if c.watertight {
-                mended += 1;
-                m = again;
-                check = c;
+            // The old way for this cell: a solid boolean against a block, pegs
+            // added with booleans, and cracks mended as a model brought in is.
+            let (a, b): (V3, V3) = (
+                std::array::from_fn(|i| if idx[i] == 0 { lo[i] - size[i] } else { cut_at(i, idx[i]) }),
+                std::array::from_fn(|i| if idx[i] + 1 == n[i] { hi[i] + size[i] } else { cut_at(i, idx[i] + 1) }),
+            );
+            let mut cell = csg::intersect(polys.clone(), moved(prims::block(sub(b, a)), mid(a, b)), eps);
+            for p in plan.iter().filter(|p| p.lower == idx) {
+                cell = csg::union(cell, peg_polys(p.axis, p.at, p.r, 2.0 * p.len), eps);
+            }
+            for p in plan.iter().filter(|p| upper(p) == idx) {
+                cell = csg::subtract(cell, peg_polys(p.axis, p.at, p.r + CLEARANCE / k, 2.0 * p.len + 2.0 * CLEARANCE / k), eps);
+            }
+            m = mesh::weld(&cell, tol);
+            check = mesh::check(&m);
+            if !check.watertight {
+                let (fixed, _) = crate::import::repair(crate::import::Mesh { pts: m.pos.clone(), tris: m.tri.clone() });
+                let again = TriMesh { pos: fixed.pts, tri: fixed.tris };
+                let c = mesh::check(&again);
+                if c.watertight {
+                    mended += 1;
+                    m = again;
+                    check = c;
+                }
             }
         }
-        out.push(Piece { name: format!("{} {}", part.name, i + 1), part: part.name.clone(), mesh: m, check, pegs: peg_count[i].0, holes: peg_count[i].1 });
+        peg_total += pegs_out;
+        let i = out.len();
+        out.push(Piece { name: format!("{} {}", part.name, i + 1), part: part.name.clone(), mesh: m, check, pegs: pegs_out, holes: holes_in });
     }
-    (out, mended, peg_count.iter().map(|p| p.0).sum())
+    (out, mended, peg_total)
+}
+
+/// The mesh with only the corners its triangles use.
+fn compact(m: &TriMesh) -> TriMesh {
+    let mut map = vec![u32::MAX; m.pos.len()];
+    let mut pos = vec![];
+    let tri = m
+        .tri
+        .iter()
+        .map(|t| {
+            t.map(|i| {
+                if map[i as usize] == u32::MAX {
+                    map[i as usize] = pos.len() as u32;
+                    pos.push(m.pos[i as usize]);
+                }
+                map[i as usize]
+            })
+        })
+        .collect();
+    TriMesh { pos, tri }
 }
 
 fn mid(a: V3, b: V3) -> V3 {
